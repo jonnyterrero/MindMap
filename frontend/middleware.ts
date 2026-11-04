@@ -6,6 +6,7 @@ const PUBLIC_ROUTES = [
   "/login",
   "/signup",
   "/forgot-password",
+  "/reset-password",
   "/auth/confirm",
   "/auth/callback",
   "/privacy",
