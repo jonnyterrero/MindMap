@@ -9,6 +9,20 @@ export type ReminderType = (typeof REMINDER_TYPES)[number];
 
 const SELECT_COLUMNS = "id, title, description, reminder_type, reminder_time, days_of_week, is_active";
 
+/** Cancel pending/processing occurrences so disabled/edited schedules cannot fire. */
+async function cancelPendingOccurrences(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  reminderId: string,
+): Promise<void> {
+  await supabase
+    .from("reminder_occurrences")
+    .update({ status: "cancelled" })
+    .eq("user_id", userId)
+    .eq("reminder_id", reminderId)
+    .in("status", ["pending", "processing"]);
+}
+
 export async function getReminders(): Promise<ReminderRow[]> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -70,6 +84,10 @@ export async function setReminderActive(
     .eq("user_id", user.id);
   if (error) return { error: error.message };
 
+  // Disable (or any toggle) invalidates materialized rows; generator recreates
+  // when active again. Prevents stale pending fires after opt-out/edit.
+  await cancelPendingOccurrences(supabase, user.id, id);
+
   revalidatePath("/settings");
   return { reminders: await getReminders() };
 }
@@ -122,6 +140,9 @@ export async function updateReminder(input: {
     .eq("id", input.id)
     .eq("user_id", user.id);
   if (error) return { error: error.message };
+
+  // Drop old-time pending rows; hourly generator (and send-reminder RPC) refill.
+  await cancelPendingOccurrences(supabase, user.id, input.id);
 
   revalidatePath("/settings");
   return { reminders: await getReminders() };

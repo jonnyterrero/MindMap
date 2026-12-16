@@ -12,6 +12,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SB_PUBLISHABLE_KEY") ?? "";
 const SIGNED_URL_TTL_SECONDS = 60 * 60;
 const RETENTION_DAYS = 7;
 
@@ -53,10 +54,14 @@ Deno.serve(async (req) => {
   }
 
   const userJwt = authHeader.slice("Bearer ".length);
-  const userClient = createClient(SUPABASE_URL, userJwt, {
+  if (!ANON_KEY) {
+    return jsonResponse({ error: "SUPABASE_ANON_KEY is not configured" }, 500);
+  }
+  const userClient = createClient(SUPABASE_URL, ANON_KEY, {
+    global: { headers: { Authorization: `Bearer ${userJwt}` } },
     auth: { persistSession: false },
   });
-  const { data: userData, error: userErr } = await userClient.auth.getUser();
+  const { data: userData, error: userErr } = await userClient.auth.getUser(userJwt);
   if (userErr || !userData?.user) {
     return jsonResponse({ error: "Invalid token" }, 401);
   }
@@ -97,20 +102,38 @@ Deno.serve(async (req) => {
       return q;
     };
 
-    const [entries, journal, meds, schedule, adherence, routines, therapy, goals, triggers, insights, body] =
+    // Owner-scoped tables first; child rows (meds / body / adherence) have no
+    // user_id and must be filtered through those parents (service role bypasses RLS).
+    const [entries, journal, schedule, routines, therapy, goals, triggers, insights] =
       await Promise.all([
         dateFilter("mindmap_entries", "entry_date").order("entry_date", { ascending: true }),
         dateFilter("mindmap_journal_entries", "entry_date").order("entry_date", { ascending: true }),
-        admin.from("mindmap_meds").select("*"),
         admin.from("mindmap_medication_schedule").select("*").eq("user_id", row.user_id),
-        admin.from("mindmap_medication_adherence").select("*"),
         admin.from("mindmap_routines").select("*").eq("user_id", row.user_id),
         dateFilter("mindmap_therapy_sessions", "session_date").order("session_date", { ascending: true }),
         admin.from("mindmap_goals").select("*").eq("user_id", row.user_id),
         admin.from("mindmap_triggers").select("*").eq("user_id", row.user_id),
         admin.from("mindmap_insights").select("*").eq("user_id", row.user_id),
-        admin.from("mindmap_body_sensations").select("*"),
       ]);
+
+    const entryIds = ((entries.data ?? []) as { id: string }[]).map((e) => e.id);
+    const scheduleIds = ((schedule.data ?? []) as { id: string }[]).map((s) => s.id);
+    const emptyChild = { data: [] as Record<string, unknown>[] };
+
+    const [meds, adherence, body] = await Promise.all([
+      entryIds.length > 0
+        ? admin.from("mindmap_meds").select("*").in("entry_id", entryIds)
+        : Promise.resolve(emptyChild),
+      scheduleIds.length > 0
+        ? admin
+          .from("mindmap_medication_adherence")
+          .select("*")
+          .in("medication_schedule_id", scheduleIds)
+        : Promise.resolve(emptyChild),
+      entryIds.length > 0
+        ? admin.from("mindmap_body_sensations").select("*").in("entry_id", entryIds)
+        : Promise.resolve(emptyChild),
+    ]);
 
     const bundle = {
       schema_version: 1,

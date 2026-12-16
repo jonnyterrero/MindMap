@@ -14,7 +14,8 @@ export type UpsertPushTokenInput = {
 
 /**
  * Upsert the caller's device push token (RLS: auth.uid() = user_id).
- * Also sets push_notifications_opt_in when registering after permission.
+ * Does NOT change push_notifications_opt_in — consent stays separate from
+ * token refresh so an account-level opt-out survives app relaunches.
  */
 export async function upsertDevicePushToken(
   input: UpsertPushTokenInput,
@@ -55,18 +56,39 @@ export async function upsertDevicePushToken(
 
   if (error) return { error: error.message };
 
-  // Registration implies the user allowed OS notifications — keep privacy
-  // settings aligned so the server will actually send.
-  await supabase.from("user_privacy_settings").upsert(
+  revalidatePath("/settings");
+  return { id: data?.id ?? "ok" };
+}
+
+/** Explicit account-level push consent (separate from OS permission / tokens). */
+export async function setPushNotificationsOptIn(
+  enabled: boolean,
+): Promise<{ error: string } | { success: true }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Not authenticated" };
+
+  const { error } = await supabase.from("user_privacy_settings").upsert(
     {
       user_id: user.id,
-      push_notifications_opt_in: true,
+      push_notifications_opt_in: enabled,
     },
     { onConflict: "user_id" },
   );
+  if (error) return { error: error.message };
+
+  if (!enabled) {
+    await supabase
+      .from("device_push_tokens")
+      .update({ is_active: false })
+      .eq("user_id", user.id)
+      .eq("is_active", true);
+  }
 
   revalidatePath("/settings");
-  return { id: data?.id ?? "ok" };
+  return { success: true };
 }
 
 /** Soft-deactivate all of the caller's push tokens (logout / revoke). */

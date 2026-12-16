@@ -19,7 +19,7 @@ import {
 
 /**
  * On native (Capacitor) launches:
- * 1. Register for remote push when permission + (eventual) opt-in allow it.
+ * 1. Refresh the push token only when the user already opted in to push.
  * 2. Sync local notification schedules, skipping them when server push is live
  *    so the same reminder never double-fires.
  * No-ops on the web. Renders nothing.
@@ -35,10 +35,11 @@ export function NotificationsBootstrap() {
         const reminders = await getReminders();
         if (cancelled) return;
 
-        let pushOptIn = await getPushNotificationOptIn();
+        const pushOptIn = await getPushNotificationOptIn();
         let hasToken = await hasActivePushToken();
 
-        if (canRegisterPushNotifications()) {
+        // Token refresh must not flip consent. Only register when already opted in.
+        if (pushOptIn && canRegisterPushNotifications()) {
           const granted = await ensureNotificationPermission();
           if (granted && !cancelled) {
             const registration = await registerNativePushToken();
@@ -48,10 +49,7 @@ export function NotificationsBootstrap() {
                 platform: registration.platform,
                 provider: registration.provider,
               });
-              if (!("error" in result)) {
-                pushOptIn = true;
-                hasToken = true;
-              }
+              if (!("error" in result)) hasToken = true;
             }
           }
         }

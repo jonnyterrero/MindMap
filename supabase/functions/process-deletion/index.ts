@@ -2,6 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SB_PUBLISHABLE_KEY") ?? "";
 
 type Scope = "all" | "entries" | "journal" | "medications" | "routines" | "therapy_sessions" | "goals" | "exports";
 
@@ -34,9 +35,17 @@ Deno.serve(async (req) => {
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false } });
 
   let callerId: string | null = null;
+  // Prefer CRON_SECRET / service workflows via service role bearer only when
+  // explicitly the service key; never treat a user JWT as the API key.
   if (token !== SERVICE_ROLE) {
-    const userClient = createClient(SUPABASE_URL, token, { auth: { persistSession: false } });
-    const { data: userData, error: userErr } = await userClient.auth.getUser();
+    if (!ANON_KEY) {
+      return jsonResponse({ error: "SUPABASE_ANON_KEY is not configured" }, 500);
+    }
+    const userClient = createClient(SUPABASE_URL, ANON_KEY, {
+      global: { headers: { Authorization: `Bearer ${token}` } },
+      auth: { persistSession: false },
+    });
+    const { data: userData, error: userErr } = await userClient.auth.getUser(token);
     if (userErr || !userData?.user) return jsonResponse({ error: "Invalid token" }, 401);
     callerId = userData.user.id;
   }

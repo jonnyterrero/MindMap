@@ -11,6 +11,7 @@ import {
 import {
   getPushNotificationOptIn,
   hasActivePushToken,
+  setPushNotificationsOptIn,
   upsertDevicePushToken,
 } from "./push-token-actions";
 import {
@@ -62,14 +63,16 @@ export function ReminderSettings({ reminders: initial }: { reminders: ReminderRo
     })();
   }, []);
 
-  async function ensurePushRegistration(): Promise<{
+  /** Refresh token only when account opt-in is already true. */
+  async function refreshPushTokenIfOptedIn(): Promise<{
     pushOptIn: boolean;
     hasActivePushToken: boolean;
   }> {
     let nextOptIn = pushOptIn;
     let nextHasToken = hasPushToken;
-    if (canRegisterPushNotifications()) {
+    if (nextOptIn && canRegisterPushNotifications()) {
       const granted = await ensureNotificationPermission();
+      setPermissionDenied(!granted);
       if (granted) {
         const registration = await registerNativePushToken();
         if (registration) {
@@ -79,15 +82,53 @@ export function ReminderSettings({ reminders: initial }: { reminders: ReminderRo
             provider: registration.provider,
           });
           if (!("error" in result)) {
-            nextOptIn = true;
             nextHasToken = true;
-            setPushOptIn(true);
             setHasPushToken(true);
           }
         }
       }
     }
     return { pushOptIn: nextOptIn, hasActivePushToken: nextHasToken };
+  }
+
+  function handlePushOptIn(next: boolean) {
+    startTransition(async () => {
+      const result = await setPushNotificationsOptIn(next);
+      if ("error" in result) {
+        setErr(result.error);
+        return;
+      }
+      setPushOptIn(next);
+      if (!next) {
+        setHasPushToken(false);
+        if (canScheduleDeviceNotifications()) {
+          await syncDeviceNotifications(reminders, {
+            pushOptIn: false,
+            hasActivePushToken: false,
+          });
+        }
+        return;
+      }
+      const granted = await ensureNotificationPermission();
+      setPermissionDenied(!granted);
+      if (granted && canRegisterPushNotifications()) {
+        const registration = await registerNativePushToken();
+        if (registration) {
+          const upsert = await upsertDevicePushToken({
+            token: registration.token,
+            platform: registration.platform,
+            provider: registration.provider,
+          });
+          if (!("error" in upsert)) {
+            setHasPushToken(true);
+            await syncDeviceNotifications(reminders, {
+              pushOptIn: true,
+              hasActivePushToken: true,
+            });
+          }
+        }
+      }
+    });
   }
 
   // Keep the device schedule in step with the list whenever it changes.
@@ -101,9 +142,7 @@ export function ReminderSettings({ reminders: initial }: { reminders: ReminderRo
     if (canScheduleDeviceNotifications()) {
       const granted = await ensureNotificationPermission();
       setPermissionDenied(!granted);
-      const pushState = granted
-        ? await ensurePushRegistration()
-        : { pushOptIn, hasActivePushToken: hasPushToken };
+      const pushState = await refreshPushTokenIfOptedIn();
       if (granted) {
         await syncDeviceNotifications(result.reminders, pushState);
       }
@@ -205,10 +244,24 @@ export function ReminderSettings({ reminders: initial }: { reminders: ReminderRo
             </p>
           </div>
         )}
-        {isNative && hasPushToken && pushOptIn && (
-          <p className="text-xs text-muted-foreground">
-            Server push is active on this device. Local alarms are off to avoid duplicates.
-          </p>
+        {isNative && (
+          <div className="flex items-center justify-between gap-3 rounded-md border p-3">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Push reminders</p>
+              <p className="text-xs text-muted-foreground">
+                Account-level opt-in for server push. OS permission is separate.
+                {hasPushToken && pushOptIn
+                  ? " Server push is active — local alarms stay off to avoid duplicates."
+                  : ""}
+              </p>
+            </div>
+            <Switch
+              checked={pushOptIn}
+              onCheckedChange={handlePushOptIn}
+              disabled={isPending}
+              aria-label="Enable push reminders"
+            />
+          </div>
         )}
         {permissionDenied && (
           <p className="text-sm text-destructive">

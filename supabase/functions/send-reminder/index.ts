@@ -101,6 +101,25 @@ Deno.serve(async (req) => {
       .maybeSingle();
     if (!claimed) continue;
 
+    // Stale occurrences: reminder deleted or deactivated after materialization.
+    const { data: reminderRow } = await admin
+      .from("mindmap_reminders")
+      .select("id, is_active")
+      .eq("id", occ.reminder_id)
+      .maybeSingle();
+    if (!reminderRow || reminderRow.is_active !== true) {
+      await admin
+        .from("reminder_occurrences")
+        .update({
+          status: "cancelled",
+          processing_started_at: null,
+          last_error: !reminderRow ? "reminder deleted" : "reminder inactive",
+        })
+        .eq("id", occ.id);
+      skipped++;
+      continue;
+    }
+
     const [{ data: privacy }, { data: tokens }, rateLimitRes] =
       await Promise.all([
         admin

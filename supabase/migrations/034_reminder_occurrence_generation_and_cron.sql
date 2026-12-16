@@ -77,6 +77,17 @@ BEGIN
 
   horizon := make_interval(hours => horizon_hours);
 
+  -- Drop pending/processing rows for inactive reminders (schedule edits are
+  -- cancelled from the app; this catches deactivate-without-app and drift).
+  UPDATE public.reminder_occurrences ro
+  SET status = 'cancelled',
+      processing_started_at = NULL,
+      last_error = coalesce(ro.last_error, 'reminder inactive')
+  FROM public.mindmap_reminders mr
+  WHERE ro.reminder_id = mr.id
+    AND mr.is_active = false
+    AND ro.status IN ('pending', 'processing');
+
   FOR r IN
     SELECT
       mr.id AS reminder_id,
