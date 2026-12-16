@@ -5,14 +5,24 @@ import {
   createReminder,
   deleteReminder,
   setReminderActive,
+  updateReminder,
   type ReminderType,
 } from "./reminder-actions";
+import {
+  getPushNotificationOptIn,
+  hasActivePushToken,
+  upsertDevicePushToken,
+} from "./push-token-actions";
 import {
   canScheduleDeviceNotifications,
   ensureNotificationPermission,
   syncDeviceNotifications,
   type ReminderRow,
 } from "@/lib/notifications";
+import {
+  canRegisterPushNotifications,
+  registerNativePushToken,
+} from "@/lib/push-tokens";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,7 +31,7 @@ import { Switch } from "@/components/ui/switch";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { Bell, Plus, Trash2, Loader2, Smartphone } from "lucide-react";
+import { Bell, Pencil, Plus, Trash2, Loader2, Smartphone } from "lucide-react";
 
 const TYPE_OPTIONS: { value: ReminderType; label: string; defaultTitle: string }[] = [
   { value: "Check-in", label: "Daily check-in", defaultTitle: "Daily check-in" },
@@ -40,11 +50,45 @@ export function ReminderSettings({ reminders: initial }: { reminders: ReminderRo
   const [err, setErr] = useState<string | null>(null);
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [isNative, setIsNative] = useState(false);
+  const [pushOptIn, setPushOptIn] = useState(false);
+  const [hasPushToken, setHasPushToken] = useState(false);
 
   // Capacitor detection must run client-side after hydration.
   useEffect(() => {
     setIsNative(canScheduleDeviceNotifications());
+    void (async () => {
+      setPushOptIn(await getPushNotificationOptIn());
+      setHasPushToken(await hasActivePushToken());
+    })();
   }, []);
+
+  async function ensurePushRegistration(): Promise<{
+    pushOptIn: boolean;
+    hasActivePushToken: boolean;
+  }> {
+    let nextOptIn = pushOptIn;
+    let nextHasToken = hasPushToken;
+    if (canRegisterPushNotifications()) {
+      const granted = await ensureNotificationPermission();
+      if (granted) {
+        const registration = await registerNativePushToken();
+        if (registration) {
+          const result = await upsertDevicePushToken({
+            token: registration.token,
+            platform: registration.platform,
+            provider: registration.provider,
+          });
+          if (!("error" in result)) {
+            nextOptIn = true;
+            nextHasToken = true;
+            setPushOptIn(true);
+            setHasPushToken(true);
+          }
+        }
+      }
+    }
+    return { pushOptIn: nextOptIn, hasActivePushToken: nextHasToken };
+  }
 
   // Keep the device schedule in step with the list whenever it changes.
   async function applyResult(result: { error: string } | { reminders: ReminderRow[] }) {
@@ -57,16 +101,31 @@ export function ReminderSettings({ reminders: initial }: { reminders: ReminderRo
     if (canScheduleDeviceNotifications()) {
       const granted = await ensureNotificationPermission();
       setPermissionDenied(!granted);
-      if (granted) await syncDeviceNotifications(result.reminders);
+      const pushState = granted
+        ? await ensurePushRegistration()
+        : { pushOptIn, hasActivePushToken: hasPushToken };
+      if (granted) {
+        await syncDeviceNotifications(result.reminders, pushState);
+      }
     }
   }
 
-  // Add form state
+  // Add / edit form state
   const [showAdd, setShowAdd] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [type, setType] = useState<ReminderType>("Check-in");
   const [title, setTitle] = useState("Daily check-in");
   const [time, setTime] = useState("20:00");
   const [days, setDays] = useState<number[]>([]); // empty = every day
+
+  function resetForm() {
+    setShowAdd(false);
+    setEditingId(null);
+    setType("Check-in");
+    setTitle("Daily check-in");
+    setTime("20:00");
+    setDays([]);
+  }
 
   function handleTypeChange(next: ReminderType) {
     setType(next);
@@ -82,22 +141,28 @@ export function ReminderSettings({ reminders: initial }: { reminders: ReminderRo
     );
   }
 
-  function handleAdd() {
+  function startEdit(r: ReminderRow) {
+    setEditingId(r.id);
+    setShowAdd(false);
+    setType(r.reminder_type as ReminderType);
+    setTitle(r.title);
+    setTime(r.reminder_time.slice(0, 5));
+    setDays(r.days_of_week?.length ? [...r.days_of_week] : []);
+  }
+
+  function handleSave() {
     startTransition(async () => {
-      const result = await createReminder({
+      const payload = {
         title,
         reminderType: type,
         reminderTime: time,
         daysOfWeek: days.length > 0 ? days : null,
-      });
+      };
+      const result = editingId
+        ? await updateReminder({ id: editingId, ...payload })
+        : await createReminder(payload);
       await applyResult(result);
-      if (!("error" in result)) {
-        setShowAdd(false);
-        setType("Check-in");
-        setTitle("Daily check-in");
-        setTime("20:00");
-        setDays([]);
-      }
+      if (!("error" in result)) resetForm();
     });
   }
 
@@ -111,10 +176,13 @@ export function ReminderSettings({ reminders: initial }: { reminders: ReminderRo
 
   function handleDelete(id: string) {
     setReminders((prev) => prev.filter((r) => r.id !== id));
+    if (editingId === id) resetForm();
     startTransition(async () => {
       await applyResult(await deleteReminder(id));
     });
   }
+
+  const formOpen = showAdd || editingId !== null;
 
   return (
     <Card>
@@ -124,6 +192,7 @@ export function ReminderSettings({ reminders: initial }: { reminders: ReminderRo
         </CardTitle>
         <CardDescription>
           Daily nudges for check-ins, meds, and journaling so tracking becomes a habit.
+          Notification text stays generic — never mood or journal details.
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -136,6 +205,11 @@ export function ReminderSettings({ reminders: initial }: { reminders: ReminderRo
             </p>
           </div>
         )}
+        {isNative && hasPushToken && pushOptIn && (
+          <p className="text-xs text-muted-foreground">
+            Server push is active on this device. Local alarms are off to avoid duplicates.
+          </p>
+        )}
         {permissionDenied && (
           <p className="text-sm text-destructive">
             Notifications are blocked for MindMap. Enable them in your device settings,
@@ -143,7 +217,7 @@ export function ReminderSettings({ reminders: initial }: { reminders: ReminderRo
           </p>
         )}
 
-        {reminders.length === 0 && !showAdd ? (
+        {reminders.length === 0 && !formOpen ? (
           <div className="rounded-md border border-dashed p-4 text-center space-y-2">
             <p className="text-sm text-muted-foreground">No reminders yet.</p>
             <Button
@@ -191,6 +265,16 @@ export function ReminderSettings({ reminders: initial }: { reminders: ReminderRo
                   <Button
                     variant="ghost"
                     size="icon"
+                    className="h-8 w-8 text-muted-foreground"
+                    onClick={() => startEdit(r)}
+                    disabled={isPending}
+                    aria-label={`Edit ${r.title}`}
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     className="h-8 w-8 text-muted-foreground hover:text-destructive"
                     onClick={() => handleDelete(r.id)}
                     disabled={isPending}
@@ -204,7 +288,7 @@ export function ReminderSettings({ reminders: initial }: { reminders: ReminderRo
           </ul>
         )}
 
-        {showAdd ? (
+        {formOpen ? (
           <div className="space-y-3 rounded-md border p-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
@@ -265,18 +349,18 @@ export function ReminderSettings({ reminders: initial }: { reminders: ReminderRo
               </div>
             </div>
             <div className="flex gap-2">
-              <Button size="sm" onClick={handleAdd} disabled={isPending || !title.trim()}>
+              <Button size="sm" onClick={handleSave} disabled={isPending || !title.trim()}>
                 {isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-                Add reminder
+                {editingId ? "Save changes" : "Add reminder"}
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => setShowAdd(false)} disabled={isPending}>
+              <Button size="sm" variant="ghost" onClick={resetForm} disabled={isPending}>
                 Cancel
               </Button>
             </div>
           </div>
         ) : (
           reminders.length > 0 && (
-            <Button variant="outline" size="sm" onClick={() => setShowAdd(true)}>
+            <Button variant="outline" size="sm" onClick={() => { setShowAdd(true); setEditingId(null); }}>
               <Plus className="h-4 w-4" /> Add reminder
             </Button>
           )
