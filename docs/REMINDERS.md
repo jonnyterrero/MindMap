@@ -81,13 +81,38 @@ supabase db execute --file supabase/migrations/034_reminder_occurrence_generatio
 Or paste the file into the SQL Editor. The migration:
 
 - Extends `reminder_occurrences` status/attempt columns
-- Creates `generate_reminder_occurrences(48)`
+- Creates `generate_reminder_occurrences(48)` (`SECURITY DEFINER`, `search_path`
+  pinned, `EXECUTE` only for `service_role` — not `anon` / `authenticated`)
+- **Removes** prior cron jobs before scheduling replacements:
+  - Legacy production names: `send-reminder-job`, `generate-insight-job`
+  - This migration’s names (idempotent re-apply)
+  - Any job whose `command` contains `/functions/v1/send-reminder` or
+    `/functions/v1/generate-insight` (covers renamed/hand-edited jobs)
 - Schedules:
   - `generate-reminder-occurrences-hourly` (minute 5 each hour)
   - `send-reminder-every-minute` (HTTP via `pg_net`, Vault bearer)
   - `generate-insight-daily` (06:00 UTC, Vault bearer)
 
-If `cron_secret` is missing, HTTP cron jobs are **skipped** with a NOTICE; the SQL generator job still schedules.
+If `cron_secret` is missing: **legacy HTTP crons are still removed** (so the
+hardcoded bearer stops firing), new Vault HTTP jobs are **not** scheduled, and
+the SQL occurrence generator still schedules. Create `cron_secret`, then
+re-run the cron `DO` block (or re-apply 034) to attach the HTTP jobs.
+
+### Rollback (034)
+
+Prefer fix-forward. If you must roll back cron:
+
+1. `SELECT cron.unschedule(jobid) FROM cron.job WHERE jobname IN (
+     'send-reminder-every-minute', 'generate-insight-daily',
+     'generate-reminder-occurrences-hourly');`
+2. Optionally `DROP FUNCTION public.generate_reminder_occurrences(integer);`
+   (occurrence rows can stay).
+3. **Restore legacy schedules only if you intentionally want the old job
+   names again** — recreate `send-reminder-job` (`* * * * *`) and
+   `generate-insight-job` (`0 6 * * *`) calling the same function URLs, but
+   use the Vault bearer (`'Bearer ' || (select decrypted_secret from
+   vault.decrypted_secrets where name='cron_secret')`). Do **not** put a
+   hardcoded token back into `cron.job`.
 
 ### 7. Deploy edge functions (CLI, owner)
 

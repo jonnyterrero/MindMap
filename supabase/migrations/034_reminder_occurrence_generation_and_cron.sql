@@ -8,6 +8,9 @@
 -- Never hardcode bearer tokens. Cron Authorization is always:
 --   'Bearer ' || (select decrypted_secret from vault.decrypted_secrets
 --                 where name = 'cron_secret')
+--
+-- Also removes legacy production cron jobs `send-reminder-job` and
+-- `generate-insight-job` (hardcoded bearers) before scheduling replacements.
 -- ============================================================
 
 BEGIN;
@@ -179,22 +182,62 @@ BEGIN
 END;
 $$;
 
+-- SECURITY DEFINER: pin search_path; callable only by service_role (and
+-- owners/superusers). Not executable by anon or authenticated.
 REVOKE ALL ON FUNCTION public.generate_reminder_occurrences(integer) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.generate_reminder_occurrences(integer) FROM anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.generate_reminder_occurrences(integer) TO service_role;
 
 COMMENT ON FUNCTION public.generate_reminder_occurrences(integer) IS
-  'Idempotently inserts pending reminder_occurrences for active reminders over a horizon; updates next_trigger_at. DST-safe via AT TIME ZONE.';
+  'Idempotently inserts pending reminder_occurrences for active reminders over a horizon; updates next_trigger_at. DST-safe via AT TIME ZONE. SECURITY DEFINER; service_role only.';
 
 -- ─── 3) pg_cron jobs (Vault bearer — no hardcoded secrets) ─────────────────
 -- Project ref zunpccwjghwpiljwwjpv matches production MindMap+_Backend.
 -- If the project URL changes, edit the URLs below before applying.
+--
+-- Production already has legacy jobs under different names with hardcoded
+-- bearers: `send-reminder-job` (every minute) and `generate-insight-job`
+-- (daily 06:00 UTC). Those MUST be removed before scheduling replacements
+-- or invocations (and the old bearer) will double.
+--
+-- When vault `cron_secret` is missing: still remove legacy/URL-matching HTTP
+-- jobs (leaving hardcoded-bearer crons running is worse), skip scheduling the
+-- new Vault HTTP jobs, and still schedule the SQL occurrence generator.
+-- Re-run this DO block after creating `cron_secret` to attach HTTP crons.
 
 DO $$
 DECLARE
   project_url text := 'https://zunpccwjghwpiljwwjpv.supabase.co';
   cron_bearer text;
   job record;
+  removed int := 0;
 BEGIN
+  -- Always clean up first: legacy names, this migration's names (re-apply),
+  -- and any job whose command hits the reminder/insight function URLs.
+  FOR job IN
+    SELECT jobid, jobname, command
+    FROM cron.job
+    WHERE jobname IN (
+        -- Legacy production names (hardcoded bearer)
+        'send-reminder-job',
+        'generate-insight-job',
+        -- Names introduced by this migration
+        'send-reminder-every-minute',
+        'generate-insight-daily',
+        'generate-reminder-occurrences-hourly'
+      )
+      OR command ILIKE '%/functions/v1/send-reminder%'
+      OR command ILIKE '%/functions/v1/generate-insight%'
+  LOOP
+    PERFORM cron.unschedule(job.jobid);
+    removed := removed + 1;
+    RAISE NOTICE '034: unscheduled cron job % (id=%)', job.jobname, job.jobid;
+  END LOOP;
+
+  IF removed > 0 THEN
+    RAISE NOTICE '034: removed % prior reminder/insight cron job(s)', removed;
+  END IF;
+
   SELECT decrypted_secret INTO cron_bearer
   FROM vault.decrypted_secrets
   WHERE name = 'cron_secret'
@@ -202,20 +245,8 @@ BEGIN
 
   IF cron_bearer IS NULL OR length(trim(cron_bearer)) = 0 THEN
     RAISE NOTICE
-      '034: vault secret cron_secret is missing — cron HTTP jobs NOT scheduled. Create the secret, then re-run the cron section of this migration.';
+      '034: vault secret cron_secret is missing — legacy HTTP crons were removed; new Vault HTTP jobs NOT scheduled. Create cron_secret, then re-run the cron section of this migration (or re-apply 034). SQL occurrence generator will still be scheduled.';
   ELSE
-    -- Drop prior jobs by name if present (idempotent re-apply).
-    FOR job IN
-      SELECT jobid, jobname FROM cron.job
-      WHERE jobname IN (
-        'send-reminder-every-minute',
-        'generate-reminder-occurrences-hourly',
-        'generate-insight-daily'
-      )
-    LOOP
-      PERFORM cron.unschedule(job.jobid);
-    END LOOP;
-
     PERFORM cron.schedule(
       'send-reminder-every-minute',
       '* * * * *',
@@ -258,13 +289,6 @@ BEGIN
   END IF;
 
   -- Occurrence generation is SQL-only (no HTTP secret needed).
-  FOR job IN
-    SELECT jobid FROM cron.job
-    WHERE jobname = 'generate-reminder-occurrences-hourly'
-  LOOP
-    PERFORM cron.unschedule(job.jobid);
-  END LOOP;
-
   PERFORM cron.schedule(
     'generate-reminder-occurrences-hourly',
     '5 * * * *',

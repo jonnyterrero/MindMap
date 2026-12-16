@@ -254,7 +254,10 @@ Full owner checklist: **`docs/REMINDERS.md`**. Summary:
 5. Optional: `RESEND_API_KEY` + `REMINDER_EMAIL_FROM` for email fallback
 6. Deploy `send-reminder` / `generate-insight` via Supabase CLI
 7. Apply **`034_reminder_occurrence_generation_and_cron.sql`** only after Vault
-   `cron_secret` exists (HTTP cron reads Vault; never hardcode bearers)
+   `cron_secret` exists (HTTP cron reads Vault; never hardcode bearers).
+   Applying 034 **removes** legacy jobs `send-reminder-job` /
+   `generate-insight-job` (and any cron whose command hits those function
+   URLs) before scheduling the Vault replacements.
 
 **Do not** deploy functions or apply 034 from an agent session.
 
@@ -274,7 +277,7 @@ mood, or health details.
 | 031 | Re-apply prior function bodies from migrations 011/017/023/024. |
 | 032 | `DROP TABLE` waitlist/invite tables only if unused; revoke admin functions. |
 | 033 | `DROP TABLE mindmap_beta_admissions`; revoke `admin_record_beta_admission`. |
-| 034 | `cron.unschedule` the three job names; `DROP FUNCTION generate_reminder_occurrences(integer)`; leave occurrence rows (harmless). Redeploy prior edge functions if needed. |
+| 034 | Unschedule `send-reminder-every-minute`, `generate-insight-daily`, `generate-reminder-occurrences-hourly`. Optionally `DROP FUNCTION generate_reminder_occurrences(integer)`; leave occurrence rows. To restore pre-034 cron behavior, recreate legacy jobs `send-reminder-job` / `generate-insight-job` with Vault bearer (never a hardcoded token). Redeploy prior edge functions if needed. See `docs/REMINDERS.md` § Rollback. |
 | Journal encryption | Turning off `JOURNAL_ENCRYPTION_MASTER_KEY` does **not** decrypt rows. Keep the key. There is no automatic reverse backfill. |
 | `INVITE_GATE_ENABLED` | Set to `false` or unset to open signup again (existing accounts unaffected). |
 
