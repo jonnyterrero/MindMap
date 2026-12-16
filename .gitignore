@@ -91,3 +91,8 @@ frontend/e2e/.auth/
 #   repo root; even if it's ever renamed the same pattern catches it.
 /MindMap-2/
 password*manager*.txt
+
+# ML training data packs — large local data for the (still-training) model.
+# Never commit: keep training data out of git history.
+/mindmap-data.zip
+/mindmap-part*.zip
