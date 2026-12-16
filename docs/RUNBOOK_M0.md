@@ -243,6 +243,26 @@ them to the browser with the anon key.
 
 ---
 
+## 8. Server reminders (App Store push) — not yet applied
+
+Full owner checklist: **`docs/REMINDERS.md`**. Summary:
+
+1. Firebase project + `google-services.json` / `GoogleService-Info.plist`
+2. APNs .p8 uploaded to Firebase; Xcode Push capability (when `ios/` exists)
+3. Edge secret `FCM_SERVICE_ACCOUNT_JSON` (full service-account JSON)
+4. Vault secret `cron_secret` + Edge/Vercel `CRON_SECRET` (same value)
+5. Optional: `RESEND_API_KEY` + `REMINDER_EMAIL_FROM` for email fallback
+6. Deploy `send-reminder` / `generate-insight` via Supabase CLI
+7. Apply **`034_reminder_occurrence_generation_and_cron.sql`** only after Vault
+   `cron_secret` exists (HTTP cron reads Vault; never hardcode bearers)
+
+**Do not** deploy functions or apply 034 from an agent session.
+
+Notification copy is always generic (“Time for your check-in”) — no journal,
+mood, or health details.
+
+---
+
 ## Rollback notes
 
 | Change | Rollback |
@@ -254,6 +274,7 @@ them to the browser with the anon key.
 | 031 | Re-apply prior function bodies from migrations 011/017/023/024. |
 | 032 | `DROP TABLE` waitlist/invite tables only if unused; revoke admin functions. |
 | 033 | `DROP TABLE mindmap_beta_admissions`; revoke `admin_record_beta_admission`. |
+| 034 | `cron.unschedule` the three job names; `DROP FUNCTION generate_reminder_occurrences(integer)`; leave occurrence rows (harmless). Redeploy prior edge functions if needed. |
 | Journal encryption | Turning off `JOURNAL_ENCRYPTION_MASTER_KEY` does **not** decrypt rows. Keep the key. There is no automatic reverse backfill. |
 | `INVITE_GATE_ENABLED` | Set to `false` or unset to open signup again (existing accounts unaffected). |
 
