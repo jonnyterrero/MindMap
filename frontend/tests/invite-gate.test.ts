@@ -2,13 +2,20 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   assertSignupAllowed,
+  consumeInviteAfterSignup,
   joinWaitlistWithRpc,
   type InviteRpcClient,
 } from "../lib/invite-gate";
 import { isInviteGateEnabled } from "../lib/invite-gate-flag";
 
 function stubRpc(
-  handlers: Record<string, (args?: Record<string, unknown>) => { data: unknown; error: { message: string } | null }>,
+  handlers: Record<
+    string,
+    (args?: Record<string, unknown>) => {
+      data: unknown;
+      error: { message: string } | null;
+    }
+  >,
 ): InviteRpcClient {
   return {
     async rpc(fn, args) {
@@ -54,12 +61,20 @@ test("assertSignupAllowed rejects missing invite when gate on", async () => {
   }
 });
 
-test("assertSignupAllowed accepts valid invite code", async () => {
+test("assertSignupAllowed validates invite without consuming", async () => {
+  let consumed = false;
   const rpc = stubRpc({
-    rpc_consume_invite_code: () => ({
-      data: [{ ok: true, message: "Invite accepted.", invite_id: "x" }],
+    rpc_validate_invite_code: () => ({
+      data: [{ ok: true, message: "Invite code looks good." }],
       error: null,
     }),
+    rpc_consume_invite_code: () => {
+      consumed = true;
+      return {
+        data: [{ ok: true, message: "Invite accepted.", invite_id: "x" }],
+        error: null,
+      };
+    },
   });
   const result = await assertSignupAllowed({
     email: "a@example.com",
@@ -67,7 +82,27 @@ test("assertSignupAllowed accepts valid invite code", async () => {
     env: { INVITE_GATE_ENABLED: "true" },
     rpc,
   });
-  assert.deepEqual(result, { allowed: true, via: "invite" });
+  assert.deepEqual(result, {
+    allowed: true,
+    via: "invite",
+    inviteCode: "ABCD2345",
+  });
+  assert.equal(consumed, false);
+});
+
+test("consumeInviteAfterSignup increments use after Auth success", async () => {
+  const rpc = stubRpc({
+    rpc_consume_invite_code: () => ({
+      data: [{ ok: true, message: "Invite accepted.", invite_id: "inv-1" }],
+      error: null,
+    }),
+  });
+  const result = await consumeInviteAfterSignup({
+    email: "a@example.com",
+    inviteCode: "ABCD2345",
+    rpc,
+  });
+  assert.deepEqual(result, { ok: true, inviteId: "inv-1" });
 });
 
 test("assertSignupAllowed accepts approved waitlist email without code", async () => {
@@ -85,8 +120,8 @@ test("assertSignupAllowed accepts approved waitlist email without code", async (
 
 test("assertSignupAllowed surfaces invalid invite message", async () => {
   const rpc = stubRpc({
-    rpc_consume_invite_code: () => ({
-      data: [{ ok: false, message: "That invite code is not valid.", invite_id: null }],
+    rpc_validate_invite_code: () => ({
+      data: [{ ok: false, message: "That invite code is not valid." }],
       error: null,
     }),
   });

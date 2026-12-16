@@ -2,11 +2,51 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase-server";
+import { createClient, createServiceClient } from "@/lib/supabase-server";
 import { AnalyticsEvent } from "@/lib/analytics-events";
 import { captureServerEvent } from "@/lib/analytics-server";
 import { getAppOrigin } from "@/lib/app-origin";
-import { assertSignupAllowed } from "@/lib/invite-gate";
+import {
+  assertSignupAllowed,
+  consumeInviteAfterSignup,
+} from "@/lib/invite-gate";
+import { rejectIfPwnedPassword } from "@/lib/pwned-passwords";
+
+async function asRpc(supabase: Awaited<ReturnType<typeof createClient>>) {
+  return {
+    rpc: (fn: string, args?: Record<string, unknown>) =>
+      supabase.rpc(fn, args),
+  };
+}
+
+async function recordBetaAdmission(
+  userId: string,
+  via: "invite" | "waitlist_approved" | "gate_off",
+  inviteCodeId: string | null,
+) {
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    console.warn(
+      "[invite-gate] SUPABASE_SERVICE_ROLE_KEY missing; cannot record beta admission.",
+    );
+    return;
+  }
+  try {
+    const admin = await createServiceClient();
+    const { error } = await admin.rpc("admin_record_beta_admission", {
+      p_user_id: userId,
+      p_via: via,
+      p_invite_code_id: inviteCodeId,
+    });
+    if (error) {
+      console.error("[invite-gate] admin_record_beta_admission:", error.message);
+    }
+  } catch (e) {
+    console.error(
+      "[invite-gate] admin_record_beta_admission failed:",
+      e instanceof Error ? e.message : e,
+    );
+  }
+}
 
 // ─── Sign In ────────────────────────────────────────────────────────────────
 export async function signIn(formData: FormData) {
@@ -47,18 +87,22 @@ export async function signIn(formData: FormData) {
 // ─── Sign Up ─────────────────────────────────────────────────────────────────
 export async function signUp(formData: FormData) {
   const supabase = await createClient();
+  const rpc = await asRpc(supabase);
 
   const email = formData.get("email") as string;
   const password = formData.get("password") as string;
   const inviteCode = (formData.get("inviteCode") as string | null) ?? "";
 
+  const pwnedError = await rejectIfPwnedPassword(password);
+  if (pwnedError) return { error: pwnedError };
+
   // M1.1: when INVITE_GATE_ENABLED, require invite code or approved waitlist.
+  // Validate only here — consume after Auth succeeds so a failed signup does
+  // not burn a one-shot invite.
   const gate = await assertSignupAllowed({
     email,
     inviteCode,
-    rpc: {
-      rpc: (fn, args) => supabase.rpc(fn, args),
-    },
+    rpc,
   });
   if (!gate.allowed) {
     return { error: gate.error };
@@ -84,6 +128,16 @@ export async function signUp(formData: FormData) {
     return { error: error.message };
   }
 
+  let inviteCodeId: string | null = null;
+  if (gate.via === "invite" && gate.inviteCode) {
+    const consumed = await consumeInviteAfterSignup({
+      email,
+      inviteCode: gate.inviteCode,
+      rpc,
+    });
+    inviteCodeId = consumed.inviteId;
+  }
+
   // When "Confirm email" is enabled in Supabase, signUp creates the user but
   // returns NO session — the account isn't usable until the email link is
   // clicked. Redirecting to /home here (as this did before) dropped the user
@@ -97,14 +151,20 @@ export async function signUp(formData: FormData) {
   // Showing the same confirmation screen avoids leaking which emails are
   // registered.
   if (!data.session) {
-    if (data.user) await captureServerEvent(data.user.id, AnalyticsEvent.SignedUp);
+    if (data.user) {
+      await recordBetaAdmission(data.user.id, gate.via, inviteCodeId);
+      await captureServerEvent(data.user.id, AnalyticsEvent.SignedUp);
+    }
     return { confirmEmail: true, email };
   }
 
   // Confirmation disabled — a real session exists, so the user is signed in.
   // Home is the daily hub; the app layout still sends new accounts through
   // consent and onboarding before they can stay there.
-  if (data.user) await captureServerEvent(data.user.id, AnalyticsEvent.SignedUp);
+  if (data.user) {
+    await recordBetaAdmission(data.user.id, gate.via, inviteCodeId);
+    await captureServerEvent(data.user.id, AnalyticsEvent.SignedUp);
+  }
   revalidatePath("/", "layout");
   redirect("/home");
 }
@@ -178,6 +238,9 @@ export async function updatePassword(formData: FormData) {
   if (password !== confirm) {
     return { error: "Passwords do not match." };
   }
+
+  const pwnedError = await rejectIfPwnedPassword(password);
+  if (pwnedError) return { error: pwnedError };
 
   const { error } = await supabase.auth.updateUser({ password });
   if (error) return { error: error.message };

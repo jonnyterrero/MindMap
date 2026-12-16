@@ -36,10 +36,17 @@ Rotate if there is any chance keys were pasted in chat or shared:
 
 ---
 
-## 2. Enable leaked-password protection
+## 2. Breached-password protection (free replacement)
 
-Supabase Dashboard → Authentication → Providers / Security → enable
-**Leaked password protection** (advisor WARN). May require Pro plan.
+Supabase’s built-in **leaked-password protection** requires a paid plan and is
+**not** used here. The app instead checks new passwords at signup and password
+reset/change against the Have I Been Pwned **Pwned Passwords** range API
+(k-anonymity: SHA-1 locally, only the first 5 hex chars leave the server,
+`Add-Padding: true`). Implemented in `frontend/lib/pwned-passwords.ts` and
+wired into `signUp` / `updatePassword`. If HIBP is unreachable or times out
+(~2s), the check **fails open** (logs a warning) so signup is not bricked.
+
+No Vercel/Supabase toggle is required for this control.
 
 ---
 
@@ -80,6 +87,7 @@ Apply in this **exact order**. Prefer Supabase SQL Editor or CLI
 | 4 | `030_privacy_settings_on_signup.sql` | Low | Provisions `user_privacy_settings` on new signup |
 | 5 | `031_security_definer_hardening.sql` | Low | Pins `search_path` + auth checks on 7 DEFINER RPCs |
 | 6 | `032_waitlist_invite_gate.sql` | Low | Waitlist + invite tables, RLS, rate limit, admin RPCs |
+| 7 | `033_beta_admissions.sql` | Low | Admission rows for invite-gate enforcement; backfills existing users |
 
 ### Suggested apply commands (CLI, if linked)
 
@@ -94,6 +102,7 @@ supabase db execute --file supabase/migrations/029b_pg_net_relocate.sql
 supabase db execute --file supabase/migrations/030_privacy_settings_on_signup.sql
 supabase db execute --file supabase/migrations/031_security_definer_hardening.sql
 supabase db execute --file supabase/migrations/032_waitlist_invite_gate.sql
+supabase db execute --file supabase/migrations/033_beta_admissions.sql
 ```
 
 If your CLI version uses a different subcommand, paste each file into the
@@ -139,6 +148,10 @@ WHERE n.nspname = 'public'
 -- After 032
 SELECT to_regclass('public.mindmap_waitlist');
 SELECT to_regclass('public.mindmap_invite_codes');
+
+-- After 033
+SELECT to_regclass('public.mindmap_beta_admissions');
+SELECT count(*) FROM public.mindmap_beta_admissions; -- existing users grandfathered
 ```
 
 Also: load `/privacy` and `/terms` **signed out** after 029 (anon must still
@@ -208,18 +221,21 @@ node --import ./scripts/ts-resolve-hook.mjs scripts/dry-run-export-deletion.ts
 
 ## 7. Invite / waitlist gate (M1.1)
 
-1. Set `INVITE_GATE_ENABLED=true` on Vercel after migration 032 is applied.
-2. Approve a waitlist email (SQL Editor, service role / postgres):
+1. Apply migrations **032 and 033** first (033 backfills admissions for
+   existing users so flipping the gate does not lock them out).
+2. Set `INVITE_GATE_ENABLED=true` on Vercel and redeploy.
+3. Approve a waitlist email (SQL Editor, service role / postgres):
    ```sql
    SELECT public.admin_approve_waitlist('tester@example.com');
    -- returns invite code; email them the code
    ```
-3. Or mint a reusable/one-shot code:
+4. Or mint a reusable/one-shot code:
    ```sql
    SELECT public.admin_create_invite_code(NULL, 5, now() + interval '30 days');
    ```
-4. Confirm `/signup` rejects without a valid code when the gate is on, and
-   `/waitlist` accepts email + consent.
+5. Confirm `/signup` rejects without a valid code when the gate is on, and
+   `/waitlist` accepts email + consent. Confirm a direct Auth signup without
+   an admission row cannot enter `(app)` routes.
 
 Admin RPCs are **service-role only** (EXECUTE revoked from `anon` /
 `authenticated`). Use SQL Editor or a locked-down admin path — never expose
@@ -237,6 +253,7 @@ them to the browser with the anon key.
 | 030 | Restore prior `handle_new_user` body from git history if needed. |
 | 031 | Re-apply prior function bodies from migrations 011/017/023/024. |
 | 032 | `DROP TABLE` waitlist/invite tables only if unused; revoke admin functions. |
+| 033 | `DROP TABLE mindmap_beta_admissions`; revoke `admin_record_beta_admission`. |
 | Journal encryption | Turning off `JOURNAL_ENCRYPTION_MASTER_KEY` does **not** decrypt rows. Keep the key. There is no automatic reverse backfill. |
 | `INVITE_GATE_ENABLED` | Set to `false` or unset to open signup again (existing accounts unaffected). |
 
@@ -245,10 +262,10 @@ them to the browser with the anon key.
 ## Exit criteria (comfortable storing a stranger’s journal)
 
 - [ ] Secrets rotated / confirmed
-- [ ] Leaked-password protection on
+- [ ] HIBP pwned-password check live on signup/reset (no paid Supabase toggle)
 - [ ] `NEXT_PUBLIC_APP_URL` + Sentry DSN set; test error visible in Sentry
-- [ ] Migrations 028→032 applied and verified
+- [ ] Migrations 028→033 applied and verified
 - [ ] New journals encrypted; historical plaintext backfilled
 - [ ] `/privacy` matches reality
 - [ ] Export + deletion dry-run green
-- [ ] Invite gate on for private beta intake
+- [ ] Invite gate on for private beta intake (admissions enforced)

@@ -97,23 +97,45 @@ async function liveDryRun(): Promise<void> {
   console.log(`user_id=${userId} (email redacted)`);
 
   try {
-    await admin.from("mindmap_entries").insert({
+    const entryIns = await admin.from("mindmap_entries").insert({
       user_id: userId,
       entry_date: new Date().toISOString().slice(0, 10),
       mood_valence: 5,
     });
-    await admin.from("mindmap_journal_entries").insert({
+    if (entryIns.error) {
+      console.error("fixture mindmap_entries insert failed:", entryIns.error.message);
+      process.exit(1);
+    }
+    const journalIns = await admin.from("mindmap_journal_entries").insert({
       user_id: userId,
       entry_date: new Date().toISOString().slice(0, 10),
       content: "dry-run journal — delete me",
       encryption_algo: "none",
     });
-    await admin.from("data_deletion_requests").insert({
-      user_id: userId,
-      request_type: "full_account",
-      status: "pending",
-      retained_metadata: { deleted_user_id: userId, dry_run: true },
-    });
+    if (journalIns.error) {
+      console.error("fixture journal insert failed:", journalIns.error.message);
+      process.exit(1);
+    }
+    // Schema uses `scope` (not request_type) — see migration 002 / schema.sql.
+    const auditIns = await admin
+      .from("data_deletion_requests")
+      .insert({
+        user_id: userId,
+        scope: "all",
+        status: "pending",
+        reason: "dry-run export/deletion script",
+        retained_metadata: { deleted_user_id: userId, dry_run: true },
+      })
+      .select("id")
+      .single();
+    if (auditIns.error || !auditIns.data) {
+      console.error(
+        "fixture data_deletion_requests insert failed:",
+        auditIns.error?.message ?? "no row",
+      );
+      process.exit(1);
+    }
+    const auditId = auditIns.data.id as string;
 
     // Export-shaped read
     for (const table of EXPECTED_EXPORT_TABLES) {
@@ -147,17 +169,22 @@ async function liveDryRun(): Promise<void> {
 
     const { data: audit, error: auditErr } = await admin
       .from(DELETION_AUDIT_TABLE)
-      .select("user_id, retained_metadata")
-      .contains("retained_metadata", { deleted_user_id: userId })
+      .select("id, user_id, retained_metadata")
+      .eq("id", auditId)
       .maybeSingle();
     if (auditErr) {
-      console.warn(`audit check: ${auditErr.message}`);
-    } else if (audit && audit.user_id !== null) {
+      console.error(`audit check failed: ${auditErr.message}`);
+      process.exit(1);
+    }
+    if (!audit) {
+      console.error("FAIL: data_deletion_requests audit row missing after delete");
+      process.exit(1);
+    }
+    if (audit.user_id !== null) {
       console.error("FAIL: data_deletion_requests.user_id should be NULL after delete");
       process.exit(1);
-    } else {
-      console.log("ok audit: data_deletion_requests retained with nulled user_id");
     }
+    console.log("ok audit: data_deletion_requests retained with nulled user_id");
 
     console.log("Live dry-run passed.");
   } catch (e) {

@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase-server";
 import { redirect } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { NotificationsBootstrap } from "@/components/notifications-bootstrap";
+import { isInviteGateEnabled } from "@/lib/invite-gate-flag";
 
 export default async function AppLayout({
   children,
@@ -16,6 +17,28 @@ export default async function AppLayout({
 
   if (!user) {
     redirect("/login");
+  }
+
+  // M1.1: when the invite gate is on, require a beta admission row. Direct
+  // supabase.auth.signUp with the anon key cannot create this row, so bypass
+  // accounts are signed out and sent to the waitlist.
+  if (isInviteGateEnabled()) {
+    const { data: admission, error: admissionErr } = await supabase
+      .from("mindmap_beta_admissions")
+      .select("user_id")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    // Missing table (migration 033 not applied) or no row → block when gate on.
+    if (admissionErr || !admission) {
+      if (admissionErr) {
+        console.error(
+          "[invite-gate] admission lookup failed:",
+          admissionErr.message,
+        );
+      }
+      await supabase.auth.signOut();
+      redirect("/waitlist?reason=invite-required");
+    }
   }
 
   // /consent lives outside this route group, so there's no risk of looping

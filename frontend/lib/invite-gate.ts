@@ -2,7 +2,7 @@
  * Private-beta invite / waitlist gate (M1.1).
  *
  * When INVITE_GATE_ENABLED is truthy, signup requires either:
- *   - a valid invite code (rpc_consume_invite_code), or
+ *   - a valid invite code (validated, then consumed only after Auth succeeds), or
  *   - an approved waitlist email (rpc_waitlist_email_approved).
  *
  * When the flag is off, signup stays open (friends/dogfood).
@@ -12,7 +12,11 @@ import { isInviteGateEnabled } from "./invite-gate-flag";
 export { isInviteGateEnabled };
 
 export type GateResult =
-  | { allowed: true; via: "gate_off" | "invite" | "waitlist_approved" }
+  | {
+      allowed: true;
+      via: "gate_off" | "invite" | "waitlist_approved";
+      inviteCode?: string;
+    }
   | { allowed: false; error: string };
 
 /** Minimal RPC surface so unit tests can stub without Supabase.
@@ -47,8 +51,9 @@ function firstRow(data: unknown): Record<string, unknown> | null {
 }
 
 /**
- * Check whether signup may proceed. Consumes a one-shot invite when a code
- * is provided and valid. Approved waitlist emails may omit a code.
+ * Check whether signup may proceed. Does NOT consume invite codes — call
+ * `consumeInviteAfterSignup` only after Auth account creation succeeds so a
+ * rejected password / Auth failure does not burn a one-shot invite.
  */
 export async function assertSignupAllowed(options: {
   email: string;
@@ -69,12 +74,12 @@ export async function assertSignupAllowed(options: {
   }
 
   if (code) {
-    const { data, error } = await options.rpc.rpc("rpc_consume_invite_code", {
+    const { data, error } = await options.rpc.rpc("rpc_validate_invite_code", {
       p_code: code,
       p_email: email,
     });
     if (error) {
-      console.error("[invite-gate] rpc_consume_invite_code failed:", error.message);
+      console.error("[invite-gate] rpc_validate_invite_code failed:", error.message);
       return {
         allowed: false,
         error: "Could not verify invite code. Try again in a moment.",
@@ -82,11 +87,12 @@ export async function assertSignupAllowed(options: {
     }
     const row = firstRow(data);
     if (row?.ok) {
-      return { allowed: true, via: "invite" };
+      return { allowed: true, via: "invite", inviteCode: code };
     }
     return {
       allowed: false,
-      error: (typeof row?.message === "string" && row.message) ||
+      error:
+        (typeof row?.message === "string" && row.message) ||
         "That invite code is not valid.",
     };
   }
@@ -113,6 +119,45 @@ export async function assertSignupAllowed(options: {
     allowed: false,
     error:
       "Private beta is invite-only. Join the waitlist or enter a valid invite code.",
+  };
+}
+
+/**
+ * Consume an invite after Auth signup succeeded. Returns invite_id when
+ * available. Failures are logged but should not undo the new account — the
+ * caller still records admission.
+ */
+export async function consumeInviteAfterSignup(options: {
+  email: string;
+  inviteCode: string;
+  rpc: InviteRpcClient;
+}): Promise<{ ok: boolean; inviteId: string | null; message?: string }> {
+  const email = normalizeEmail(options.email);
+  const code = options.inviteCode.trim();
+  if (!code) return { ok: false, inviteId: null, message: "missing code" };
+
+  const { data, error } = await options.rpc.rpc("rpc_consume_invite_code", {
+    p_code: code,
+    p_email: email,
+  });
+  if (error) {
+    console.error("[invite-gate] post-signup consume failed:", error.message);
+    return { ok: false, inviteId: null, message: error.message };
+  }
+  const row = firstRow(data);
+  if (row?.ok) {
+    const inviteId =
+      typeof row.invite_id === "string" ? row.invite_id : null;
+    return { ok: true, inviteId };
+  }
+  console.warn(
+    "[invite-gate] post-signup consume rejected:",
+    typeof row?.message === "string" ? row.message : "unknown",
+  );
+  return {
+    ok: false,
+    inviteId: null,
+    message: typeof row?.message === "string" ? row.message : "consume failed",
   };
 }
 
