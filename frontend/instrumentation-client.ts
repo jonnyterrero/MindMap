@@ -6,7 +6,10 @@ import * as Sentry from "@sentry/nextjs"
 
 // Sentry error monitoring — inert without a DSN. Health app: no session
 // replay (journal text must never reach a recorder), no PII.
-const SENTRY_DSN = process.env.NEXT_PUBLIC_SENTRY_DSN
+// IMPORTANT: Next.js only inlines NEXT_PUBLIC_* when referenced as a static
+// property on `process.env` in the client bundle. Do not route this through
+// a helper that takes `process.env` as an argument — that is not replaced.
+const SENTRY_DSN = process.env.NEXT_PUBLIC_SENTRY_DSN?.trim()
 if (SENTRY_DSN) {
   Sentry.init({
     dsn: SENTRY_DSN,

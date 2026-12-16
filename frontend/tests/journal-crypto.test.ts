@@ -8,6 +8,9 @@ import {
   unwrapDek,
   generateDek,
   resolveMasterKey,
+  isEncryptionEnabled,
+  encryptJournalBodyForUser,
+  decryptJournalRow,
 } from "../lib/journal-crypto";
 
 // Isolated master-key env for every test. Never mutate process.env directly;
@@ -153,4 +156,98 @@ test("wrong-length DEK is rejected instead of silently truncating", () => {
   const short = randomBytes(16); // 128-bit key, not what AES-256 expects
   assert.throws(() => encryptBody(short, "x"), /expected Buffer of length 32/);
   assert.throws(() => decryptBody(short, Buffer.alloc(29)), /expected Buffer of length 32/);
+});
+
+test("isEncryptionEnabled is false when master key unset", () => {
+  assert.equal(isEncryptionEnabled({}), false);
+  assert.equal(isEncryptionEnabled({ JOURNAL_ENCRYPTION_MASTER_KEY: "  " }), false);
+  assert.equal(isEncryptionEnabled(envWithKey(MK_HEX)), true);
+});
+
+/** In-memory fake of mindmap_journal_user_keys for encrypt/decrypt path tests. */
+function memoryKeyStore(): {
+  rows: Map<string, Record<string, unknown>>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  from: (table: string) => any;
+} {
+  const rows = new Map<string, Record<string, unknown>>();
+  return {
+    rows,
+    from(_table: string) {
+      return {
+        select(_columns: string) {
+          const filters: Record<string, unknown> = {};
+          const chain = {
+            eq(col: string, val: unknown) {
+              filters[col] = val;
+              return chain;
+            },
+            async maybeSingle() {
+              for (const row of rows.values()) {
+                let ok = true;
+                for (const [k, v] of Object.entries(filters)) {
+                  if (row[k] !== v) ok = false;
+                }
+                if (ok) return { data: row, error: null };
+              }
+              return { data: null, error: null };
+            },
+          };
+          return chain;
+        },
+        async insert(row: Record<string, unknown>) {
+          rows.set(String(row.id), { ...row });
+          return { data: row, error: null };
+        },
+        update(_patch: Record<string, unknown>) {
+          return {
+            eq() {
+              return { data: null, error: null };
+            },
+          };
+        },
+      };
+    },
+  };
+}
+
+test("encryptJournalBodyForUser clears plaintext and round-trips via decryptJournalRow", async () => {
+  const env = envWithKey(MK_HEX);
+  const admin = memoryKeyStore();
+  const plaintext = "Migraine after poor sleep — private note.";
+  const patch = await encryptJournalBodyForUser(
+    admin,
+    "user-1",
+    plaintext,
+    env,
+  );
+  assert.equal(patch.content, null);
+  assert.ok(Buffer.isBuffer(patch.body_encrypted));
+  assert.equal(patch.encryption_algo, "aes-256-gcm");
+  assert.ok(patch.encryption_key_id.startsWith("k_"));
+  assert.ok(admin.rows.has(patch.encryption_key_id));
+
+  const decrypted = await decryptJournalRow(
+    admin,
+    {
+      content: null,
+      body_encrypted: patch.body_encrypted,
+      encryption_algo: patch.encryption_algo,
+      encryption_key_id: patch.encryption_key_id,
+    },
+    env,
+  );
+  assert.equal(decrypted.content, plaintext);
+});
+
+test("decryptJournalRow leaves plaintext legacy rows untouched", async () => {
+  const admin = memoryKeyStore();
+  const row = {
+    content: "legacy plaintext",
+    body_encrypted: null,
+    encryption_algo: "none",
+    encryption_key_id: null,
+  };
+  const out = await decryptJournalRow(admin, row, envWithKey(MK_HEX));
+  assert.equal(out.content, "legacy plaintext");
 });
