@@ -2,21 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase-server";
 import { AnalyticsEvent } from "@/lib/analytics-events";
 import { captureServerEvent } from "@/lib/analytics-server";
-
-// Resolve the public app origin for email redirect links.
-// Prefers NEXT_PUBLIC_APP_URL, falls back to the request origin so we never
-// send empty/relative redirect URLs to Supabase Auth.
-async function getAppOrigin(): Promise<string> {
-  if (process.env.NEXT_PUBLIC_APP_URL) return process.env.NEXT_PUBLIC_APP_URL;
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host");
-  const proto = h.get("x-forwarded-proto") ?? "https";
-  return host ? `${proto}://${host}` : "";
-}
+import { getAppOrigin } from "@/lib/app-origin";
+import { assertSignupAllowed } from "@/lib/invite-gate";
 
 // ─── Sign In ────────────────────────────────────────────────────────────────
 export async function signIn(formData: FormData) {
@@ -60,8 +50,28 @@ export async function signUp(formData: FormData) {
 
   const email = formData.get("email") as string;
   const password = formData.get("password") as string;
+  const inviteCode = (formData.get("inviteCode") as string | null) ?? "";
+
+  // M1.1: when INVITE_GATE_ENABLED, require invite code or approved waitlist.
+  const gate = await assertSignupAllowed({
+    email,
+    inviteCode,
+    rpc: {
+      rpc: (fn, args) => supabase.rpc(fn, args),
+    },
+  });
+  if (!gate.allowed) {
+    return { error: gate.error };
+  }
 
   const origin = await getAppOrigin();
+  if (!origin) {
+    return {
+      error:
+        "App URL is not configured. Set NEXT_PUBLIC_APP_URL and try again.",
+    };
+  }
+
   const { data, error } = await supabase.auth.signUp({
     email,
     password,

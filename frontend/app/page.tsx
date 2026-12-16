@@ -55,7 +55,7 @@ const features = [
   {
     icon: Watch,
     title: "Wearables & environment",
-    body: "Bring in wearable data and environmental signals for a fuller picture over time.",
+    body: "Log environmental signals today. Automatic wearable sync is coming soon — not live yet.",
   },
 ];
 
@@ -165,7 +165,7 @@ export default async function LandingPage() {
                   Sign in
                 </Link>
                 <GlassButton asChild glow className="min-h-11 px-4">
-                  <Link href="/signup">Create account</Link>
+                  <Link href="/waitlist">Join waitlist</Link>
                 </GlassButton>
               </>
             )}
@@ -351,7 +351,7 @@ export default async function LandingPage() {
             <p className="max-w-xl text-pretty text-muted-foreground">
               {signedIn
                 ? "Jump back into your private record and log today's check-in."
-                : "Create a free account and begin your first check-in. Your data stays private and is always yours."}
+                : "Join the private beta waitlist, or create an account if you already have an invite. Your data stays private and is always yours."}
             </p>
             <div className="flex flex-col gap-3 sm:flex-row">
               {signedIn ? (
@@ -366,10 +366,10 @@ export default async function LandingPage() {
               ) : (
                 <>
                   <GlassButton asChild glow>
-                    <Link href="/signup">Create account</Link>
+                    <Link href="/waitlist">Join waitlist</Link>
                   </GlassButton>
                   <GlassButton asChild>
-                    <Link href="/login">Sign in</Link>
+                    <Link href="/signup">Have an invite?</Link>
                   </GlassButton>
                 </>
               )}

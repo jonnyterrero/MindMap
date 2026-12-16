@@ -17,7 +17,6 @@ const SIGNALS = [
   "Journaling",
   "Therapy",
   "Symptoms",
-  "Wearables",
   "Environment",
 ];
 
@@ -47,9 +46,8 @@ export function LandingHero({ signedIn }: { signedIn: boolean }) {
           </h1>
           <p className="text-pretty text-base leading-relaxed text-muted-foreground sm:text-lg">
             MindMap is a private space to log mood, sleep, focus, routines,
-            medication, journaling, therapy, symptoms, wearable data, and
-            environmental signals — so possible patterns become easier to
-            notice over time.
+            medication, journaling, therapy, symptoms, and environmental
+            signals — so possible patterns become easier to notice over time.
           </p>
 
           {/* Signal chips */}
@@ -80,13 +78,13 @@ export function LandingHero({ signedIn }: { signedIn: boolean }) {
             ) : (
               <>
                 <GlassButton asChild glow>
-                  <Link href="/signup">
-                    Create account
+                  <Link href="/waitlist">
+                    Join waitlist
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                 </GlassButton>
                 <GlassButton asChild>
-                  <Link href="#how">See how it works</Link>
+                  <Link href="/signup">Have an invite?</Link>
                 </GlassButton>
               </>
             )}

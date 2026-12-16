@@ -6,8 +6,8 @@ export const metadata: Metadata = {
     "How MindMap collects, uses, and protects your wellness data.",
 };
 
-const EFFECTIVE_DATE = "May 10, 2026";
-const VERSION = "2026-05-10";
+const EFFECTIVE_DATE = "December 16, 2026";
+const VERSION = "2026-12-16";
 
 export default function PrivacyPage() {
   return (
@@ -91,13 +91,29 @@ export default function PrivacyPage() {
       <p>
         Data is stored in Supabase Postgres with row-level security
         enforced on every health-related table. All traffic is encrypted
-        in transit (TLS 1.2+). Journal entries you write are encrypted at
-        the application level using envelope encryption (AES-256-GCM):
-        each account has its own data-encryption key, wrapped by a master
-        key we hold on the server. This protects the journal body in
-        database backups and dumps; it does not hide journal content from
-        our own systems when features you have opted into (AI reflection,
-        AI reports) send that content to our AI provider on your behalf.
+        in transit (TLS 1.2+). At the disk layer, our database host
+        encrypts storage at rest.
+      </p>
+      <p>
+        <strong>Journal bodies</strong> use application-level envelope
+        encryption (AES-256-GCM): each account has its own data-encryption
+        key, wrapped by a master key we hold on the server. When that
+        control is enabled, new journal text is stored as ciphertext
+        (plaintext <code>content</code> is cleared), which protects journal
+        bodies in database backups and dumps. It does <em>not</em> hide
+        journal content from our own systems when features you have opted
+        into (AI reflection, AI reports, crisis keyword checks) decrypt it
+        on the server and, for AI features, send that content to our AI
+        provider on your behalf.
+      </p>
+      <p>
+        <strong>Not field-level encrypted:</strong> daily check-ins,
+        medication logs, routines, goals, therapy notes, wearables metrics
+        you enter manually, account email, and similar structured fields
+        rely on transit TLS, host disk encryption, and row-level security —
+        not per-field envelope encryption. Voice note transcripts are not
+        stored as a separate plaintext copy; spoken text lives in the
+        linked journal entry when you save a voice note.
       </p>
 
       <h2>10. Children</h2>

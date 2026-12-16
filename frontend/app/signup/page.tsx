@@ -123,6 +123,13 @@ export default function SignUpPage() {
             <span className="mt-2 block text-xs text-muted-foreground">
               MindMap is a self-tracking tool, not medical advice.
             </span>
+            <span className="mt-2 block text-xs text-muted-foreground">
+              Private beta may require an invite code. No code?{" "}
+              <Link href="/waitlist" className="text-primary font-medium">
+                Join the waitlist
+              </Link>
+              .
+            </span>
           </CardDescription>
         </CardHeader>
 
@@ -143,6 +150,23 @@ export default function SignUpPage() {
                 placeholder="you@example.com"
                 required
                 autoComplete="email"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="inviteCode">
+                Invite code{" "}
+                <span className="text-muted-foreground font-normal">
+                  (required when the beta gate is on)
+                </span>
+              </Label>
+              <Input
+                id="inviteCode"
+                name="inviteCode"
+                type="text"
+                placeholder="e.g. ABCD2345"
+                autoComplete="off"
+                spellCheck={false}
               />
             </div>
 
