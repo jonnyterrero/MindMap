@@ -2,7 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const CRON_SECRET = Deno.env.get("CRON_SECRET") ?? SERVICE_ROLE;
+const ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SB_PUBLISHABLE_KEY") ?? "";
 const MODEL_VERSION = "rules-v1";
 const DEFAULT_LOOKBACK_DAYS = 30;
 const DISCLAIMER = "This insight is for self-tracking and wellness reflection only. It is not a diagnosis, treatment, or medical advice.";
@@ -125,17 +125,30 @@ async function generateForUser(admin: ReturnType<typeof createClient>, userId: s
 Deno.serve(async (req) => {
   const auth = req.headers.get("Authorization") ?? "";
   const provided = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+  const cronSecret = Deno.env.get("CRON_SECRET");
 
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false } });
 
   let callerUserId: string | null = null;
-  const isService = provided === CRON_SECRET || provided === SERVICE_ROLE;
-  if (!isService) {
+  const isCron = Boolean(cronSecret) && provided === cronSecret;
+  if (!isCron) {
+    // User-scoped invoke: validate JWT (never accept the service role as a bearer).
     if (!provided) return jsonResponse({ error: "Unauthorized" }, 401);
-    const userClient = createClient(SUPABASE_URL, provided, { auth: { persistSession: false } });
-    const { data: userData, error: userErr } = await userClient.auth.getUser();
+    if (!ANON_KEY) {
+      return jsonResponse({ error: "SUPABASE_ANON_KEY is not configured" }, 500);
+    }
+    const userClient = createClient(SUPABASE_URL, ANON_KEY, {
+      global: { headers: { Authorization: `Bearer ${provided}` } },
+      auth: { persistSession: false },
+    });
+    const { data: userData, error: userErr } = await userClient.auth.getUser(provided);
     if (userErr || !userData?.user) return jsonResponse({ error: "Invalid token" }, 401);
     callerUserId = userData.user.id;
+  }
+
+  // Bulk mode requires CRON_SECRET; never the service role key as bearer.
+  if (isCron && (!cronSecret || cronSecret.trim() === "")) {
+    return jsonResponse({ error: "CRON_SECRET is not configured" }, 500);
   }
 
   let payload: { user_id?: string; lookback_days?: number } = {};
