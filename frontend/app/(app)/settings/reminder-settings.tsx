@@ -68,7 +68,7 @@ export function ReminderSettings({ reminders: initial }: { reminders: ReminderRo
     pushOptIn: boolean;
     hasActivePushToken: boolean;
   }> {
-    let nextOptIn = pushOptIn;
+    const nextOptIn = pushOptIn;
     let nextHasToken = hasPushToken;
     if (nextOptIn && canRegisterPushNotifications()) {
       const granted = await ensureNotificationPermission();

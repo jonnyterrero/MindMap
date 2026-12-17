@@ -11,6 +11,10 @@
 --
 -- Also removes legacy production cron jobs `send-reminder-job` and
 -- `generate-insight-job` (hardcoded bearers) before scheduling replacements.
+--
+-- Defines public.cron_secret_matches(text) so edge functions can accept a
+-- Vault-matched bearer when Edge env CRON_SECRET is out of sync (idempotent
+-- CREATE OR REPLACE if the function already exists in production).
 -- ============================================================
 
 BEGIN;
@@ -201,6 +205,35 @@ GRANT EXECUTE ON FUNCTION public.generate_reminder_occurrences(integer) TO servi
 
 COMMENT ON FUNCTION public.generate_reminder_occurrences(integer) IS
   'Idempotently inserts pending reminder_occurrences for active reminders over a horizon; updates next_trigger_at. DST-safe via AT TIME ZONE. SECURITY DEFINER; service_role only.';
+
+-- ─── 2b) Vault cron secret matcher (edge function auth fallback) ────────────
+-- Idempotent: CREATE OR REPLACE. Safe if production already has this function
+-- (deployed ahead of 034 so cron keep working when Edge CRON_SECRET drifts).
+
+CREATE OR REPLACE FUNCTION public.cron_secret_matches(candidate text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT
+    candidate IS NOT NULL
+    AND length(candidate) > 0
+    AND EXISTS (
+      SELECT 1
+      FROM vault.decrypted_secrets
+      WHERE name = 'cron_secret'
+        AND decrypted_secret = candidate
+    );
+$$;
+
+REVOKE ALL ON FUNCTION public.cron_secret_matches(text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.cron_secret_matches(text) FROM anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.cron_secret_matches(text) TO service_role;
+
+COMMENT ON FUNCTION public.cron_secret_matches(text) IS
+  'True when candidate is non-empty and equals vault.decrypted_secrets cron_secret. SECURITY DEFINER; service_role only. Used by edge cron auth when env CRON_SECRET is out of sync.';
 
 -- ─── 3) pg_cron jobs (Vault bearer — no hardcoded secrets) ─────────────────
 -- Project ref zunpccwjghwpiljwwjpv matches production MindMap+_Backend.

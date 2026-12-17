@@ -1,7 +1,8 @@
 /**
  * send-reminder — process due reminder_occurrences with real push/email.
  *
- * Auth: Bearer CRON_SECRET only (no service-role fallback).
+ * Auth: Bearer CRON_SECRET, or Vault cron_secret via cron_secret_matches
+ * when env is missing/out of sync. Never accept the service role as bearer.
  * Privacy: notification title/body are always generic.
  */
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
@@ -39,12 +40,12 @@ type DeviceToken = {
 };
 
 Deno.serve(async (req) => {
-  const authErr = requireCronSecret(req);
-  if (authErr) return authErr;
-
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE, {
     auth: { persistSession: false },
   });
+
+  const authErr = await requireCronSecret(req, admin);
+  if (authErr) return authErr;
 
   // Best-effort: materialize occurrences if migration 034 is applied.
   try {

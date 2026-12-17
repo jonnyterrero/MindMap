@@ -14,9 +14,10 @@ apply migrations to production, or change production secrets.
 | Piece | Role |
 |-------|------|
 | `supabase/functions/send-reminder` | Cron worker: claims due `reminder_occurrences`, honors opt-ins, sends FCM/APNs/Expo (and Resend email fallback), logs `notification_delivery_log`, deactivates dead tokens, retries transient failures |
-| `supabase/functions/generate-insight` | Daily insight job; cron auth is `CRON_SECRET` only (no service-role bearer) |
+| `supabase/functions/generate-insight` | Daily insight job; cron auth is env `CRON_SECRET` or Vault `cron_secret` (no service-role bearer) |
 | `public.generate_reminder_occurrences(horizon_hours)` | DST-safe occurrence materialization + `next_trigger_at` updates |
-| Migration `034_…` | Columns for claim/retry, SQL generator, Vault-backed pg_cron jobs (**not applied yet**) |
+| `public.cron_secret_matches(candidate)` | `SECURITY DEFINER` helper: true when candidate equals Vault `cron_secret` (`service_role` only) |
+| Migration `034_…` | Columns for claim/retry, SQL generator, `cron_secret_matches`, Vault-backed pg_cron jobs (**not applied yet**) |
 | App: `@capacitor/push-notifications` | Registers token → `device_push_tokens` after permission; deactivates on logout; skips local alarms when server push is active |
 
 ---
@@ -56,7 +57,17 @@ If this secret is missing, `send-reminder` **fails clearly** and logs the error 
 2. Store it in Supabase **Vault** as name `cron_secret` (Dashboard SQL / Vault UI).
 3. Set the same value as Edge Function secret `CRON_SECRET` (and keep Vercel `CRON_SECRET` in sync for Next cron routes).
 
-`send-reminder` / `generate-insight` accept **only** `Authorization: Bearer <CRON_SECRET>`. There is **no** service-role fallback. If `CRON_SECRET` is unset, the function returns **500**.
+`send-reminder` / `generate-insight` accept `Authorization: Bearer <token>` when:
+
+1. **Env match** — token equals Edge Function env `CRON_SECRET` (exact), or
+2. **Vault fallback** — env is missing/out of sync, and
+   `public.cron_secret_matches(candidate)` returns strictly `true` via the
+   service-role client (exact non-empty match against Vault `cron_secret`).
+
+Missing, empty, or wrong bearers still return **401**. There is **no**
+service-role-key bearer fallback. Keeping env and Vault in sync is still
+best practice; the Vault check prevents pg_cron 401s after a function
+redeploy when secrets briefly diverge.
 
 ### 5. Email fallback (Resend) — optional but recommended
 
@@ -83,6 +94,9 @@ Or paste the file into the SQL Editor. The migration:
 - Extends `reminder_occurrences` status/attempt columns
 - Creates `generate_reminder_occurrences(48)` (`SECURITY DEFINER`, `search_path`
   pinned, `EXECUTE` only for `service_role` — not `anon` / `authenticated`)
+- Creates/replaces `cron_secret_matches(text)` (`SECURITY DEFINER`,
+  `search_path = ''`, `EXECUTE` only for `service_role`) for edge cron auth
+  when env `CRON_SECRET` drifts from Vault
 - **Removes** prior cron jobs before scheduling replacements:
   - Legacy production names: `send-reminder-job`, `generate-insight-job`
   - This migration’s names (idempotent re-apply)
@@ -106,7 +120,8 @@ Prefer fix-forward. If you must roll back cron:
      'send-reminder-every-minute', 'generate-insight-daily',
      'generate-reminder-occurrences-hourly');`
 2. Optionally `DROP FUNCTION public.generate_reminder_occurrences(integer);`
-   (occurrence rows can stay).
+   (occurrence rows can stay). Keep `cron_secret_matches` unless you are
+   also rolling back edge functions that call it.
 3. **Restore legacy schedules only if you intentionally want the old job
    names again** — recreate `send-reminder-job` (`* * * * *`) and
    `generate-insight-job` (`0 6 * * *`) calling the same function URLs, but

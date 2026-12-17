@@ -1,4 +1,9 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.4";
+import {
+  bearerFromAuthorization,
+  isCronAuthorized,
+  jsonResponse,
+} from "../_shared/cron_auth.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -9,10 +14,6 @@ const DISCLAIMER = "This insight is for self-tracking and wellness reflection on
 
 type Entry = { entry_date: string; sleep_minutes: number | null; sleep_quality: number | null; mood_valence: number | null; anxiety: number | null; depression: number | null; focus: number | null };
 type Insight = { user_id: string; insight_type: string; risk_level: "low" | "medium" | "high" | null; score: number | null; confidence: number; reasons: string[]; recommendation: string | null; model_version: string; disclaimer: string };
-
-function jsonResponse(body: unknown, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
-}
 
 function mean(xs: number[]): number {
   if (xs.length === 0) return 0;
@@ -123,16 +124,16 @@ async function generateForUser(admin: ReturnType<typeof createClient>, userId: s
 }
 
 Deno.serve(async (req) => {
-  const auth = req.headers.get("Authorization") ?? "";
-  const provided = auth.startsWith("Bearer ") ? auth.slice(7) : "";
-  const cronSecret = Deno.env.get("CRON_SECRET");
-
+  const provided = bearerFromAuthorization(req.headers.get("Authorization"));
   const admin = createClient(SUPABASE_URL, SERVICE_ROLE, { auth: { persistSession: false } });
 
+  // Cron: env CRON_SECRET first, else Vault via cron_secret_matches.
+  // Never accept the service role key as a bearer.
+  const isCron = await isCronAuthorized(provided, admin);
+
   let callerUserId: string | null = null;
-  const isCron = Boolean(cronSecret) && provided === cronSecret;
   if (!isCron) {
-    // User-scoped invoke: validate JWT (never accept the service role as a bearer).
+    // User-scoped invoke: validate JWT.
     if (!provided) return jsonResponse({ error: "Unauthorized" }, 401);
     if (!ANON_KEY) {
       return jsonResponse({ error: "SUPABASE_ANON_KEY is not configured" }, 500);
@@ -144,11 +145,6 @@ Deno.serve(async (req) => {
     const { data: userData, error: userErr } = await userClient.auth.getUser(provided);
     if (userErr || !userData?.user) return jsonResponse({ error: "Invalid token" }, 401);
     callerUserId = userData.user.id;
-  }
-
-  // Bulk mode requires CRON_SECRET; never the service role key as bearer.
-  if (isCron && (!cronSecret || cronSecret.trim() === "")) {
-    return jsonResponse({ error: "CRON_SECRET is not configured" }, 500);
   }
 
   let payload: { user_id?: string; lookback_days?: number } = {};
