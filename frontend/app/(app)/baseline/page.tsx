@@ -32,7 +32,7 @@ export default async function BaselinePage() {
   if (!data.unlocked) {
     const done = data.checkInsCompleted;
     return (
-      <div className="mx-auto max-w-lg space-y-5">
+      <div className="mx-auto max-w-lg space-y-5" data-testid="baseline-locked">
         <Card>
           <CardHeader className="text-center">
             <div className="mb-3 flex justify-center">
@@ -65,7 +65,7 @@ export default async function BaselinePage() {
   const pct = (v: number | null) => (v == null ? "—" : `${v}%`);
 
   return (
-    <div className="mx-auto max-w-lg space-y-5">
+    <div className="mx-auto max-w-lg space-y-5" data-testid="baseline-report">
       <div>
         <Link
           href="/"

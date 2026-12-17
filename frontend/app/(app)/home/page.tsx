@@ -40,9 +40,12 @@ export default async function HomePage() {
   return (
     <div className="space-y-5">
       {/* 1. Today's check-in — the one thing to do */}
-      <Card className="border-primary/30">
+      <Card className="border-primary/30" data-testid="home-checkin-card">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-lg">
+          <CardTitle
+            className="flex items-center gap-2 text-lg"
+            data-testid={todayDone ? "home-checkin-done" : "home-checkin-pending"}
+          >
             {todayDone ? (
               <CheckCircle2 className="h-5 w-5 text-primary" />
             ) : (

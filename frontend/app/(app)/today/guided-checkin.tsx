@@ -226,7 +226,7 @@ export function GuidedCheckin({ initialEntry, routines, meds, cards, checkInsCom
     const showDay = result.day;
     const baselineLeft = Math.max(0, 10 - showDay);
     return (
-      <Card>
+      <Card data-testid="checkin-complete">
         <CardHeader className="text-center">
           <div className="mb-3 flex justify-center">
             <div className="rounded-full bg-primary/10 p-3">
@@ -435,7 +435,13 @@ export function GuidedCheckin({ initialEntry, routines, meds, cards, checkInsCom
       )}
 
       <div className="sticky bottom-[calc(6.75rem+env(safe-area-inset-bottom,0px))] z-20 md:bottom-4">
-        <Button onClick={handleComplete} disabled={isPending} size="lg" className="w-full shadow-lg">
+        <Button
+          data-testid="complete-checkin"
+          onClick={handleComplete}
+          disabled={isPending}
+          size="lg"
+          className="w-full shadow-lg"
+        >
           {isPending ? <Loader2 className="animate-spin" /> : <Sparkles />}
           {isPending ? "Saving…" : "Complete check-in"}
         </Button>

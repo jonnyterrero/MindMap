@@ -80,7 +80,8 @@ jobs:
     # (Settings → Secrets and variables → Actions → Variables):
     #   NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY
     # Until then this job is skipped, so CI stays green. To also run the
-    # authenticated specs, add E2E_TEST_EMAIL / E2E_TEST_PASSWORD as Secrets.
+    # authenticated + M1.4 core-flows specs, add E2E_TEST_EMAIL /
+    # E2E_TEST_PASSWORD as Secrets. Full checklist: frontend/e2e/README.md.
     if: ${{ vars.NEXT_PUBLIC_SUPABASE_URL != '' }}
     defaults:
       run:
