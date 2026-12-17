@@ -11,6 +11,7 @@ import {
   isEncryptionEnabled,
   encryptJournalBodyForUser,
   decryptJournalRow,
+  __resetLegacyMasterKeyWarningForTests,
 } from "../lib/journal-crypto";
 
 // Isolated master-key env for every test. Never mutate process.env directly;
@@ -18,6 +19,10 @@ import {
 // don't have to.
 function envWithKey(hex?: string): Partial<NodeJS.ProcessEnv> {
   return hex ? { JOURNAL_ENCRYPTION_MASTER_KEY: hex } : {};
+}
+
+function envWithLegacyKey(hex?: string): Partial<NodeJS.ProcessEnv> {
+  return hex ? { MASTER_JOURNAL_ENCRYPTION_KEY: hex } : {};
 }
 
 // A stable 32-byte key expressed as hex. Never use in production.
@@ -161,7 +166,64 @@ test("wrong-length DEK is rejected instead of silently truncating", () => {
 test("isEncryptionEnabled is false when master key unset", () => {
   assert.equal(isEncryptionEnabled({}), false);
   assert.equal(isEncryptionEnabled({ JOURNAL_ENCRYPTION_MASTER_KEY: "  " }), false);
+  assert.equal(isEncryptionEnabled({ MASTER_JOURNAL_ENCRYPTION_KEY: "  " }), false);
   assert.equal(isEncryptionEnabled(envWithKey(MK_HEX)), true);
+});
+
+test("resolveMasterKey uses primary JOURNAL_ENCRYPTION_MASTER_KEY when set", () => {
+  __resetLegacyMasterKeyWarningForTests();
+  const key = resolveMasterKey("v1", envWithKey(MK_HEX));
+  assert.equal(key.toString("hex"), MK_HEX);
+});
+
+test("resolveMasterKey falls back to MASTER_JOURNAL_ENCRYPTION_KEY", () => {
+  __resetLegacyMasterKeyWarningForTests();
+  const warnings: string[] = [];
+  const originalWarn = console.warn;
+  console.warn = (msg?: unknown) => {
+    warnings.push(String(msg));
+  };
+  try {
+    const key = resolveMasterKey("v1", envWithLegacyKey(MK_HEX));
+    assert.equal(key.toString("hex"), MK_HEX);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /MASTER_JOURNAL_ENCRYPTION_KEY is deprecated/);
+    assert.ok(!warnings[0].includes(MK_HEX), "deprecation warning must never include the key value");
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
+test("resolveMasterKey prefers primary when both primary and legacy are set", () => {
+  __resetLegacyMasterKeyWarningForTests();
+  const warnings: string[] = [];
+  const originalWarn = console.warn;
+  console.warn = (msg?: unknown) => {
+    warnings.push(String(msg));
+  };
+  try {
+    const key = resolveMasterKey("v1", {
+      JOURNAL_ENCRYPTION_MASTER_KEY: MK_HEX,
+      MASTER_JOURNAL_ENCRYPTION_KEY: MK_HEX_ALT,
+    });
+    assert.equal(key.toString("hex"), MK_HEX);
+    assert.equal(warnings.length, 0, "no deprecation warning when primary is set");
+  } finally {
+    console.warn = originalWarn;
+  }
+});
+
+test("resolveMasterKey throws when neither primary nor legacy is set", () => {
+  __resetLegacyMasterKeyWarningForTests();
+  assert.throws(
+    () => resolveMasterKey("v1", {}),
+    /JOURNAL_ENCRYPTION_MASTER_KEY is not set/,
+  );
+});
+
+test("isEncryptionEnabled is true when only legacy MASTER_JOURNAL_ENCRYPTION_KEY is set", () => {
+  __resetLegacyMasterKeyWarningForTests();
+  assert.equal(isEncryptionEnabled(envWithLegacyKey(MK_HEX)), true);
 });
 
 /** In-memory fake of mindmap_journal_user_keys for encrypt/decrypt path tests. */

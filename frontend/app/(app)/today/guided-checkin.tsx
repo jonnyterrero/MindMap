@@ -6,10 +6,11 @@ import { saveCheckIn, type EntryPayload } from "./actions";
 import { RoutineChecklist } from "./routine-checklist";
 import { MedChecklist } from "./med-checklist";
 import { MedicalDisclaimer } from "@/components/medical-disclaimer";
-import { getPlanProgress } from "@/lib/guided-plan";
+import { BASELINE_DAYS, getPlanProgress } from "@/lib/guided-plan";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
 import {
   Brain,
@@ -176,12 +177,14 @@ export function GuidedCheckin({ initialEntry, routines, meds, cards, checkInsCom
 
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<{ score: number; day: number } | null>(null);
+  const [result, setResult] = useState<{ score: number; completed: number } | null>(null);
 
   const encouragement = useMemo(
     () => ENCOURAGEMENTS[Math.floor(Math.random() * ENCOURAGEMENTS.length)],
     [],
   );
+
+  const planBefore = getPlanProgress(checkInsCompleted);
 
   function handleComplete() {
     setError(null);
@@ -215,16 +218,15 @@ export function GuidedCheckin({ initialEntry, routines, meds, cards, checkInsCom
         setError(res.error);
         return;
       }
-      const day = getPlanProgress(checkInsCompleted + (res?.created ? 1 : 0)).displayDay;
-      setResult({ score: res!.score!, day });
+      const completed = checkInsCompleted + (res?.created ? 1 : 0);
+      setResult({ score: res!.score!, completed });
     });
   }
 
   // ---- Completion screen ----
   if (result) {
-    const progress = getPlanProgress(checkInsCompleted + 0); // day already computed
-    const showDay = result.day;
-    const baselineLeft = Math.max(0, 10 - showDay);
+    const progress = getPlanProgress(result.completed);
+    const inBaseline = !progress.isBaselineUnlocked;
     return (
       <Card>
         <CardHeader className="text-center">
@@ -243,16 +245,28 @@ export function GuidedCheckin({ initialEntry, routines, meds, cards, checkInsCom
               <p className="text-xs text-muted-foreground">MindMap Score</p>
             </div>
             <div className="text-center">
-              <p className="text-4xl font-bold">{showDay}</p>
+              <p className="text-4xl font-bold">
+                {inBaseline ? result.completed : progress.displayDay}
+              </p>
               <p className="text-xs text-muted-foreground">
-                Day of {progress.phaseTotalDays} · {progress.phaseLabel}
+                {inBaseline
+                  ? `Day of ${BASELINE_DAYS} · Baseline`
+                  : `Day of ${progress.phaseTotalDays} · ${progress.phaseLabel}`}
               </p>
             </div>
           </div>
-          {baselineLeft > 0 ? (
-            <p className="text-center text-sm text-muted-foreground">
-              {baselineLeft} more {baselineLeft === 1 ? "day" : "days"} to unlock your Baseline Report.
-            </p>
+          {inBaseline ? (
+            <div className="space-y-2">
+              <Progress
+                value={(result.completed / BASELINE_DAYS) * 100}
+                className="h-1.5"
+                aria-label={`Baseline progress: ${result.completed} of ${BASELINE_DAYS}`}
+              />
+              <p className="text-center text-sm text-muted-foreground">
+                {progress.baselineRemaining} more{" "}
+                {progress.baselineRemaining === 1 ? "day" : "days"} to unlock your Baseline Report.
+              </p>
+            </div>
           ) : (
             <p className="text-center text-sm font-medium text-primary">
               Your 10-day baseline is complete — your Baseline Report is ready.
@@ -267,7 +281,7 @@ export function GuidedCheckin({ initialEntry, routines, meds, cards, checkInsCom
               <Link href="/home">Go home</Link>
             </Button>
           </div>
-          {baselineLeft === 0 && (
+          {progress.isBaselineUnlocked && (
             <Button variant="secondary" className="w-full" asChild>
               <Link href="/baseline">View Baseline Report</Link>
             </Button>
@@ -280,6 +294,29 @@ export function GuidedCheckin({ initialEntry, routines, meds, cards, checkInsCom
   // ---- Guided form ----
   return (
     <div className="space-y-5">
+      {/* Day N / 10 baseline progress — visible while checking in */}
+      {!planBefore.isBaselineUnlocked && (
+        <div className="rounded-lg border border-primary/20 bg-primary/5 px-4 py-3">
+          <div className="mb-1.5 flex items-center justify-between gap-2 text-sm">
+            <span className="font-medium text-foreground">
+              {planBefore.checkInsCompleted === 0
+                ? "Day 1 of 10 · start your baseline"
+                : `Day ${planBefore.checkInsCompleted} of ${BASELINE_DAYS} · baseline`}
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {planBefore.checkInsCompleted === 0
+                ? "Under ~90 seconds"
+                : `${planBefore.baselineRemaining} left`}
+            </span>
+          </div>
+          <Progress
+            value={(planBefore.checkInsCompleted / BASELINE_DAYS) * 100}
+            className="h-1.5"
+            aria-label={`Baseline progress: ${planBefore.checkInsCompleted} of ${BASELINE_DAYS}`}
+          />
+        </div>
+      )}
+
       {has("sleep") && (
         <Card>
           <CardHeader>

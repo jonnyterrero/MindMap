@@ -52,6 +52,19 @@ export function addCalendarDays(isoDate: string, days: number): string {
 }
 
 /**
+ * Whole calendar days from `from` to `to` (YYYY-MM-DD). Positive when `to` is
+ * after `from`. Returns null if either value is not a valid ISO date.
+ */
+export function calendarDaysBetween(from: string, to: string): number | null {
+  const a = ISO_DATE.exec(from);
+  const b = ISO_DATE.exec(to);
+  if (!a || !b) return null;
+  const t0 = Date.UTC(Number(a[1]), Number(a[2]) - 1, Number(a[3]));
+  const t1 = Date.UTC(Number(b[1]), Number(b[2]) - 1, Number(b[3]));
+  return Math.round((t1 - t0) / 86_400_000);
+}
+
+/**
  * Consecutive logged days ending today, or yesterday if today is still open.
  * `today` must be the viewer's calendar day, in the same zone the rows were written.
  */

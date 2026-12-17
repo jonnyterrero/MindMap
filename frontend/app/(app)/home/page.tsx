@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getHomeData } from "./actions";
 import { getTodayWeather } from "@/app/(app)/settings/actions";
-import { getPlanProgress } from "@/lib/guided-plan";
+import { BASELINE_DAYS, getPlanProgress } from "@/lib/guided-plan";
 import { AirQualityCard } from "@/components/air-quality-card";
 import { MedicalDisclaimer } from "@/components/medical-disclaimer";
 import { Button } from "@/components/ui/button";
@@ -70,20 +70,42 @@ export default async function HomePage() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Card>
           <CardHeader className="pb-3">
-            <CardDescription>{plan.phaseLabel}</CardDescription>
+            <CardDescription>
+              {plan.isBaselineUnlocked ? plan.phaseLabel : "10-day baseline"}
+            </CardDescription>
             <CardTitle className="text-lg">
-              Day {plan.displayDay} of {plan.phaseTotalDays}
+              {plan.checkInsCompleted === 0
+                ? "Ready for Day 1"
+                : plan.isBaselineUnlocked
+                  ? `Day ${plan.displayDay} of ${plan.phaseTotalDays}`
+                  : `Day ${plan.checkInsCompleted} of ${BASELINE_DAYS}`}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
-            <Progress value={(plan.daysIntoPhase / phaseLength) * 100} className="h-1.5" />
+            <Progress
+              value={
+                plan.isBaselineUnlocked
+                  ? (plan.daysIntoPhase / phaseLength) * 100
+                  : (plan.checkInsCompleted / BASELINE_DAYS) * 100
+              }
+              className="h-1.5"
+              aria-label={
+                plan.isBaselineUnlocked
+                  ? `Plan progress day ${plan.displayDay}`
+                  : `Baseline progress: ${plan.checkInsCompleted} of ${BASELINE_DAYS}`
+              }
+            />
             {plan.isBaselineUnlocked ? (
               <Link href="/baseline" className="inline-flex items-center gap-1 text-sm font-medium text-primary">
                 View Baseline Report <ArrowRight className="h-3.5 w-3.5" />
               </Link>
+            ) : plan.checkInsCompleted === 0 ? (
+              <p className="text-xs text-muted-foreground">
+                Complete today&apos;s check-in to start your {BASELINE_DAYS}-day baseline.
+              </p>
             ) : (
               <p className="text-xs text-muted-foreground">
-                {plan.baselineRemaining} more {plan.baselineRemaining === 1 ? "day" : "days"} to your Baseline Report.
+                {plan.baselineRemaining} more {plan.baselineRemaining === 1 ? "day" : "days"} to unlock your Baseline Report.
               </p>
             )}
           </CardContent>
