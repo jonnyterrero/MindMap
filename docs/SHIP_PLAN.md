@@ -318,8 +318,8 @@ Effort is rough engineering intensity (not calendar estimates): **S** = small fo
 | M1.3 | Re-engagement: email or web push strategy for non-native users; confirm native local notifications in TestFlight/PWA-where-possible | M | Documented reminder path for ≥80% of beta cohort |
 | M1.4 | Playwright E2E: check-in → journal → insights → medications; enable CI Variables | M | Specs in `frontend/e2e/core-flows.spec.ts`; green in CI once Variables + E2E secrets set (see `frontend/e2e/README.md`) |
 | M1.5 | Fix or replace `pnpm lint` (ESLint flat config **or** remove script and document typecheck-as-gate) | S | `pnpm lint` does not fail the world; CI policy clear |
-| M1.6 | Beta instrumentation: activation, D1/D7 check-in, baseline completion, insight feedback rates | S | Dashboard or SQL views answer retention weekly |
-| M1.7 | Support path: `/support` monitored; crisis copy reviewed once by a human | S | Response SLA for beta (e.g. 48h email) written down |
+| M1.6 | Beta instrumentation: activation, D1/D7 check-in, baseline completion, insight feedback rates | S | Dashboard or SQL views answer retention weekly — PostHog events + migration `035_beta_analytics_views.sql` (service_role) |
+| M1.7 | Support path: `/support` monitored; crisis copy reviewed once by a human | S | Response SLA for beta (48h email) in `/support` + `docs/BETA_SUPPORT.md` |
 | M1.8 | Reconcile Supabase edge functions into git **or** document them as canonical ops | M | No mystery deletion/export paths |
 
 **Exit:** 25–40 invited testers; ≥40% complete 3+ check-ins in week 1; zero critical trust incidents.

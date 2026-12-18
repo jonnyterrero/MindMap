@@ -4,19 +4,20 @@ import { createClient } from "@/lib/supabase-server";
 import { revalidatePath } from "next/cache";
 import { calculateMindMapScore } from "@/lib/mindmap-score";
 import { syncTodayWeather } from "@/app/(app)/settings/actions";
-import { AnalyticsEvent } from "@/lib/analytics-events";
+import {
+  AnalyticsEvent,
+  activationFirstCheckinProps,
+  baselineCompletedProps,
+  checkinRetentionProps,
+  checkinSavedProps,
+} from "@/lib/analytics-events";
 import { captureServerEvent } from "@/lib/analytics-server";
+import { calendarDaysBetween } from "@/lib/local-date";
 import { userCalendarDate } from "@/lib/user-local-today";
+import { BASELINE_DAYS } from "@/lib/guided-plan";
 
-const DEFAULT_CHECKIN_CARDS = [
-  "sleep",
-  "mood",
-  "focus",
-  "migraine",
-  "medication",
-  "routines",
-  "journal",
-];
+/** Lean fallback when a profile has no selected_checkin_cards yet. */
+const DEFAULT_CHECKIN_CARDS = ["sleep", "mood"];
 
 export type EntryPayload = {
   sleep_minutes: number | null;
@@ -366,9 +367,61 @@ export async function saveCheckIn(payload: EntryPayload) {
   revalidatePath("/today");
   revalidatePath("/home");
 
-  await captureServerEvent(user.id, AnalyticsEvent.CheckinSaved, {
-    is_new: created,
-  });
+  // Privacy-safe beta funnel (M1.6): counts and calendar offsets only — never
+  // notes, scores, med names, or focus areas.
+  const [{ count: checkInCount }, firstRes] = await Promise.all([
+    supabase
+      .from("mindmap_entries")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id),
+    supabase
+      .from("mindmap_entries")
+      .select("entry_date")
+      .eq("user_id", user.id)
+      .order("entry_date", { ascending: true })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+
+  const total = checkInCount ?? 0;
+  await captureServerEvent(
+    user.id,
+    AnalyticsEvent.CheckinSaved,
+    checkinSavedProps({ isNew: created, checkInCount: total }),
+  );
+
+  if (created && total === 1) {
+    await captureServerEvent(
+      user.id,
+      AnalyticsEvent.ActivationFirstCheckin,
+      activationFirstCheckinProps(),
+    );
+  }
+  if (created && total === BASELINE_DAYS) {
+    await captureServerEvent(
+      user.id,
+      AnalyticsEvent.BaselineCompleted,
+      baselineCompletedProps(),
+    );
+  }
+
+  const firstDate = firstRes.data?.entry_date as string | undefined;
+  if (created && firstDate) {
+    const daysSinceFirst = calendarDaysBetween(firstDate, today);
+    if (daysSinceFirst === 1) {
+      await captureServerEvent(
+        user.id,
+        AnalyticsEvent.CheckinRetainedD1,
+        checkinRetentionProps(1),
+      );
+    } else if (daysSinceFirst === 7) {
+      await captureServerEvent(
+        user.id,
+        AnalyticsEvent.CheckinRetainedD7,
+        checkinRetentionProps(7),
+      );
+    }
+  }
 
   return { success: true, score, created };
 }

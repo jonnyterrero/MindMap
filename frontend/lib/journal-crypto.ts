@@ -59,7 +59,46 @@ export type WrappedDekRow = {
 // consult when unwrapping. Rotation is out of scope for this slice; the
 // version tag exists in every wrap row so a rotation PR doesn't need a
 // schema change.
+//
+// Legacy alias: some Vercel envs still set `MASTER_JOURNAL_ENCRYPTION_KEY`
+// (pre-rename). v1 resolution prefers the canonical name and falls back to
+// the legacy alias with a one-time deprecation warning (never logs the value).
 const DEFAULT_MASTER_KEY_VERSION = "v1";
+const PRIMARY_MASTER_KEY_ENV = "JOURNAL_ENCRYPTION_MASTER_KEY";
+const LEGACY_MASTER_KEY_ENV = "MASTER_JOURNAL_ENCRYPTION_KEY";
+
+let warnedLegacyMasterKey = false;
+
+/** Reset the one-shot legacy-key warning (tests only). */
+export function __resetLegacyMasterKeyWarningForTests(): void {
+  warnedLegacyMasterKey = false;
+}
+
+/**
+ * Resolve the raw v1 master-key string from env without decoding.
+ * Prefers JOURNAL_ENCRYPTION_MASTER_KEY; falls back to MASTER_JOURNAL_ENCRYPTION_KEY.
+ * Returns which env var name supplied the value (for error messages only).
+ */
+function readV1MasterKeyRaw(
+  env: Partial<NodeJS.ProcessEnv>,
+): { raw: string; envVar: string } | null {
+  const primary = env[PRIMARY_MASTER_KEY_ENV];
+  if (typeof primary === "string" && primary.trim().length > 0) {
+    return { raw: primary.trim(), envVar: PRIMARY_MASTER_KEY_ENV };
+  }
+  const legacy = env[LEGACY_MASTER_KEY_ENV];
+  if (typeof legacy === "string" && legacy.trim().length > 0) {
+    if (!warnedLegacyMasterKey) {
+      warnedLegacyMasterKey = true;
+      console.warn(
+        `[mindmap] ${LEGACY_MASTER_KEY_ENV} is deprecated. ` +
+          `Rename it to ${PRIMARY_MASTER_KEY_ENV} on Vercel (value unchanged).`,
+      );
+    }
+    return { raw: legacy.trim(), envVar: LEGACY_MASTER_KEY_ENV };
+  }
+  return null;
+}
 
 /**
  * Look up a master key by version. Exported for tests; product code should
@@ -76,10 +115,26 @@ export function resolveMasterKey(
   version: string = DEFAULT_MASTER_KEY_VERSION,
   env: Partial<NodeJS.ProcessEnv> = process.env,
 ): Buffer {
-  const envVar =
-    version === "v1"
-      ? "JOURNAL_ENCRYPTION_MASTER_KEY"
-      : `JOURNAL_ENCRYPTION_MASTER_KEY_${version.toUpperCase()}`;
+  if (version === "v1") {
+    const found = readV1MasterKeyRaw(env);
+    if (!found) {
+      throw new Error(
+        `Journal encryption is enabled but ${PRIMARY_MASTER_KEY_ENV} is not set. ` +
+          `Add a 32-byte key (hex or base64) to the environment` +
+          ` (legacy alias ${LEGACY_MASTER_KEY_ENV} is also accepted).`,
+      );
+    }
+    const decoded = decodeKey(found.raw);
+    if (decoded.length !== KEY_LEN) {
+      throw new Error(
+        `${found.envVar} must decode to ${KEY_LEN} bytes (got ${decoded.length}). ` +
+          `Use a hex-encoded (64 char) or base64-encoded 32-byte value.`,
+      );
+    }
+    return decoded;
+  }
+
+  const envVar = `JOURNAL_ENCRYPTION_MASTER_KEY_${version.toUpperCase()}`;
   const raw = env[envVar];
   if (!raw) {
     // Never quote or log the missing var name's value; the value is a secret.
@@ -260,10 +315,12 @@ type SupaLike = {
  * branch on this before deciding whether to encrypt on write / attempt
  * decrypt on read. Off by default so a fresh Vercel Preview deploy without
  * the env var configured still works.
+ *
+ * Accepts the canonical JOURNAL_ENCRYPTION_MASTER_KEY or the legacy
+ * MASTER_JOURNAL_ENCRYPTION_KEY alias (same resolution as resolveMasterKey).
  */
 export function isEncryptionEnabled(env: Partial<NodeJS.ProcessEnv> = process.env): boolean {
-  const raw = env.JOURNAL_ENCRYPTION_MASTER_KEY;
-  return typeof raw === "string" && raw.trim().length > 0;
+  return readV1MasterKeyRaw(env) !== null;
 }
 
 /**

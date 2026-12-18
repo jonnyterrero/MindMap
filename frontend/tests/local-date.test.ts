@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addCalendarDays, calendarDate, computeStreak } from "../lib/local-date";
+import {
+  addCalendarDays,
+  calendarDate,
+  calendarDaysBetween,
+  computeStreak,
+} from "../lib/local-date";
 
 // 2026-10-08 01:00 UTC is still 2026-10-07 in New York (EDT, UTC-4).
 const EVENING_NY = new Date("2026-10-08T01:00:00.000Z");
@@ -26,4 +31,12 @@ test("computeStreak counts through today and gives yesterday a one-day grace", (
   assert.equal(computeStreak(["2026-10-06", "2026-10-05"], "2026-10-07"), 2);
   assert.equal(computeStreak(["2026-10-05"], "2026-10-07"), 0);
   assert.equal(computeStreak([], "2026-10-07"), 0);
+});
+
+test("calendarDaysBetween returns whole-day offsets for retention windows", () => {
+  assert.equal(calendarDaysBetween("2026-10-01", "2026-10-01"), 0);
+  assert.equal(calendarDaysBetween("2026-10-01", "2026-10-02"), 1);
+  assert.equal(calendarDaysBetween("2026-10-01", "2026-10-08"), 7);
+  assert.equal(calendarDaysBetween("2026-10-08", "2026-10-01"), -7);
+  assert.equal(calendarDaysBetween("bad", "2026-10-01"), null);
 });

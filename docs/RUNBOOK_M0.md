@@ -56,7 +56,7 @@ No Vercel/Supabase toggle is required for this control.
 |----------|----------------|
 | `NEXT_PUBLIC_APP_URL` | `https://getmindmapplus.app` |
 | `NEXT_PUBLIC_SENTRY_DSN` | Your Sentry project DSN (publishable) |
-| `JOURNAL_ENCRYPTION_MASTER_KEY` | `openssl rand -hex 32` — store offline backup before setting |
+| `JOURNAL_ENCRYPTION_MASTER_KEY` | `openssl rand -hex 32` — store offline backup before setting. Legacy alias `MASTER_JOURNAL_ENCRYPTION_KEY` still works if the canonical name is unset (one-time deprecation warning in server logs; never logs the value). Prefer renaming to the canonical name. |
 | Existing keys | Confirm Supabase, Anthropic, `CRON_SECRET`, `ML_JOURNAL_DECRYPT_SECRET` |
 | `INVITE_GATE_ENABLED` | `true` to require invite/approved waitlist for signup (M1.1) |
 
@@ -67,7 +67,8 @@ Redeploy Production after env changes so Next.js picks up `NEXT_PUBLIC_*`.
 - Missing `NEXT_PUBLIC_APP_URL` → auth email redirects fall back to request
   origin; production logs a one-time warning.
 - Missing `NEXT_PUBLIC_SENTRY_DSN` → Sentry stays fully inert (no init).
-- Missing `JOURNAL_ENCRYPTION_MASTER_KEY` → journals stay plaintext (legacy).
+- Missing `JOURNAL_ENCRYPTION_MASTER_KEY` **and** legacy
+  `MASTER_JOURNAL_ENCRYPTION_KEY` → journals stay plaintext (legacy).
   Do **not** claim field-level encryption until the key is set and backfill
   succeeds.
 
@@ -88,6 +89,8 @@ Apply in this **exact order**. Prefer Supabase SQL Editor or CLI
 | 5 | `031_security_definer_hardening.sql` | Low | Pins `search_path` + auth checks on 7 DEFINER RPCs |
 | 6 | `032_waitlist_invite_gate.sql` | Low | Waitlist + invite tables, RLS, rate limit, admin RPCs |
 | 7 | `033_beta_admissions.sql` | Low | Admission rows for invite-gate enforcement; backfills existing users |
+| 8 | `034_*` (server-reminders PR #13) | Ops | Reminder occurrences / cron — apply from that PR; do not invent a local 034 |
+| 9 | `035_beta_analytics_views.sql` | Low | Privacy-safe activation / D1–D7 / baseline SQL views (service_role only). Apply **after** 034 |
 
 ### Suggested apply commands (CLI, if linked)
 
@@ -103,6 +106,9 @@ supabase db execute --file supabase/migrations/030_privacy_settings_on_signup.sq
 supabase db execute --file supabase/migrations/031_security_definer_hardening.sql
 supabase db execute --file supabase/migrations/032_waitlist_invite_gate.sql
 supabase db execute --file supabase/migrations/033_beta_admissions.sql
+# After PR #13 lands / owner applies 034:
+# supabase db execute --file supabase/migrations/034_*.sql
+supabase db execute --file supabase/migrations/035_beta_analytics_views.sql
 ```
 
 If your CLI version uses a different subcommand, paste each file into the

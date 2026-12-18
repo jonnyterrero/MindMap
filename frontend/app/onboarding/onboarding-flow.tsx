@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { completeOnboarding } from "./actions";
-import type { FocusOption } from "./constants";
+import { defaultCardsForFocus, type FocusOption } from "./constants";
 import { MedicalDisclaimer } from "@/components/medical-disclaimer";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -47,13 +47,22 @@ export function OnboardingFlow() {
   const [step, setStep] = useState(0);
   const [acknowledged, setAcknowledged] = useState(false);
   const [focus, setFocus] = useState<FocusOption | null>(null);
-  const [cards, setCards] = useState<Record<string, boolean>>(
-    Object.fromEntries(CARD_CHOICES.map((c) => [c.id, true])),
-  );
+  // Lean defaults (sleep + mood) keep the first check-in under ~90s. Selecting
+  // a focus adds at most one related card; journal/routines stay opt-in.
+  const [cards, setCards] = useState<Record<string, boolean>>(() => {
+    const lean = new Set<string>(defaultCardsForFocus(null));
+    return Object.fromEntries(CARD_CHOICES.map((c) => [c.id, lean.has(c.id)]));
+  });
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const selectedCards = CARD_CHOICES.filter((c) => cards[c.id]).map((c) => c.id);
+
+  function selectFocus(id: FocusOption) {
+    setFocus(id);
+    const lean = new Set<string>(defaultCardsForFocus(id));
+    setCards(Object.fromEntries(CARD_CHOICES.map((c) => [c.id, lean.has(c.id)])));
+  }
 
   const canContinue =
     (step === 1 && !acknowledged) || (step === 2 && !focus) || (step === 3 && selectedCards.length === 0)
@@ -156,7 +165,7 @@ export function OnboardingFlow() {
                   <button
                     key={id}
                     type="button"
-                    onClick={() => setFocus(id)}
+                    onClick={() => selectFocus(id)}
                     aria-pressed={active}
                     className={cn(
                       "flex items-center gap-3 rounded-lg border p-3 text-left text-sm transition-colors",
@@ -179,7 +188,8 @@ export function OnboardingFlow() {
             <CardHeader>
               <CardTitle className="text-xl">Build your daily check-in</CardTitle>
               <CardDescription>
-                Pick what you want to track each day. You can change this later in Settings.
+                We pre-selected a short set so Day 1 stays under ~90 seconds. Add more only if
+                you want them — you can change this anytime in Settings.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">
@@ -204,6 +214,9 @@ export function OnboardingFlow() {
                   </label>
                 );
               })}
+              <p className="pt-1 text-xs text-muted-foreground">
+                {selectedCards.length} selected · fewer cards = a faster daily check-in.
+              </p>
             </CardContent>
           </Card>
         )}
@@ -218,14 +231,14 @@ export function OnboardingFlow() {
               </div>
               <CardTitle className="text-2xl">You&apos;re ready</CardTitle>
               <CardDescription className="mx-auto max-w-sm text-balance">
-                Complete your daily check-in for 10 days to build your personal baseline.
-                After that, MindMap can begin showing simple trends.
+                Complete a short daily check-in for 10 days to build your personal baseline.
+                Until then, MindMap holds off on trends rather than guessing from a day or two.
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="flex items-center gap-2 rounded-lg bg-muted/60 p-3 text-sm">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
-                <span>Day 1 of your 10-day baseline starts now.</span>
+                <span>Next: start Day 1 of your 10-day baseline (under ~90 seconds).</span>
               </div>
               {error && <p className="text-center text-sm text-destructive">{error}</p>}
             </CardContent>
