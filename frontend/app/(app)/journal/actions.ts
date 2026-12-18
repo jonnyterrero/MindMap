@@ -6,7 +6,7 @@ import { reflectOnJournalText, REFLECTION_MODEL } from "@/lib/ai-reflection";
 import { detectCrisis, CRISIS_RESOURCES, type CrisisSeverity } from "@/lib/crisis-detection";
 import { AnalyticsEvent } from "@/lib/analytics-events";
 import { captureServerEvent } from "@/lib/analytics-server";
-import { consumeAiQuota, quotaExceededMessage } from "@/lib/ai-rate-limit";
+import { consumeAiQuota, aiQuotaDenial } from "@/lib/ai-rate-limit";
 import {
   isEncryptionEnabled,
   encryptJournalBodyForUser,
@@ -198,10 +198,11 @@ export async function reflectOnJournalEntry(
   }
   if (!plaintext) return { error: "Entry is empty." };
 
-  // Daily per-user quota (cost/abuse guardrail).
+  // Daily per-user quota (cost/abuse guardrail). Fail closed on RPC errors.
   const quotaCheck = await consumeAiQuota(supabase, "journal_reflection");
-  if (!quotaCheck.allowed) {
-    return { error: quotaExceededMessage("journal_reflection") };
+  const denial = aiQuotaDenial(quotaCheck, "journal_reflection");
+  if (denial) {
+    return { error: denial.message };
   }
 
   let reflection;
