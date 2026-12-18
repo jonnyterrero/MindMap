@@ -61,8 +61,11 @@ export function InsightsView({
         <Card className="glass-card">
           <CardContent className="py-8 text-center text-muted-foreground">
             <Brain className="h-8 w-8 mx-auto mb-3 opacity-40" />
-            <p>No insights generated yet.</p>
-            <p className="text-sm mt-1">Log a few days of data, then hit Refresh Insights.</p>
+            <p>No insights yet — your 10-day baseline comes first.</p>
+            <p className="text-sm mt-1">
+              Complete short daily check-ins, then refresh. MindMap only shows
+              evidence-gated patterns from your own data — never a diagnosis.
+            </p>
           </CardContent>
         </Card>
       ) : (
@@ -160,7 +163,10 @@ function InsightCard({
 
         {(insight.recommendation as string) && (
           <div className="p-3 rounded-md bg-primary/5 text-sm">
-            <strong>Recommendation:</strong> {insight.recommendation as string}
+            <strong>
+              {riskLevel === "unknown" ? "Next step:" : "What this might mean:"}
+            </strong>{" "}
+            {insight.recommendation as string}
           </div>
         )}
 

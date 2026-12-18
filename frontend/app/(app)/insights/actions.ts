@@ -1,13 +1,19 @@
 "use server";
 
 import { createClient } from "@/lib/supabase-server";
-import { computeMigraineRisk, computeMoodTrend } from "@/lib/insights-engine";
+import {
+  applyInsightFeedbackGate,
+  computeMigraineRisk,
+  computeMoodTrend,
+  type InsightFeedbackSignal,
+} from "@/lib/insights-engine";
 import { computeCorrelations, type Correlation } from "@/lib/correlation-engine";
 import { revalidatePath } from "next/cache";
 import { AnalyticsEvent } from "@/lib/analytics-events";
 import { captureServerEvent } from "@/lib/analytics-server";
+import { BASELINE_DAYS } from "@/lib/guided-plan";
 
-const CORRELATION_MIN_DAYS = 10;
+const CORRELATION_MIN_DAYS = BASELINE_DAYS;
 
 export async function generateInsights() {
   const supabase = await createClient();
@@ -23,10 +29,23 @@ export async function generateInsights() {
 
   if (!entries || entries.length === 0) return { error: "No data yet" };
 
+  // Newest feedback first so the gate respects the latest thumbs-down.
+  const { data: feedbackRows } = await supabase
+    .from("mindmap_insight_feedback")
+    .select("insight_type, helpful, updated_at")
+    .eq("user_id", user.id)
+    .order("updated_at", { ascending: false })
+    .limit(50);
+
+  const feedback: InsightFeedbackSignal[] = (feedbackRows ?? []).map((row) => ({
+    insight_type: row.insight_type as string,
+    helpful: row.helpful as boolean,
+  }));
+
   const latestEntry = entries[0];
   const insights = [
-    computeMigraineRisk(entries),
-    computeMoodTrend(entries),
+    applyInsightFeedbackGate(computeMigraineRisk(entries), feedback),
+    applyInsightFeedbackGate(computeMoodTrend(entries), feedback),
   ];
 
   for (const insight of insights) {

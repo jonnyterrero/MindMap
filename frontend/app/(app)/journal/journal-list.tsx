@@ -12,7 +12,10 @@ import {
 } from "./actions";
 import { createConversation } from "@/app/(app)/companion/actions";
 import { VoiceRecorder } from "@/components/voice-recorder";
-import { enqueueJournalEntry } from "@/lib/offline-queue";
+import {
+  enqueueJournalEntry,
+  isOfflineOrNetworkFailure,
+} from "@/lib/offline-queue";
 import { browserCalendarDate } from "@/lib/local-date";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -135,16 +138,37 @@ export function JournalList({
     setEntries((prev) => [optimistic, ...prev]);
     resetForm();
 
+    const enqueueOrExplain = () => {
+      try {
+        enqueueJournalEntry(payload);
+        return true;
+      } catch (err) {
+        setEntries((prev) => prev.filter((e) => e.id !== optimistic.id));
+        setContent(payload.content);
+        setTitle(payload.title ?? "");
+        setMoodTags(payload.mood_tags);
+        setIsPrivate(payload.is_private);
+        setShowNew(true);
+        return false;
+      }
+    };
+
     // Offline-first: queue locally and sync on reconnect.
     if (typeof navigator !== "undefined" && !navigator.onLine) {
-      enqueueJournalEntry(payload);
+      enqueueOrExplain();
       return;
     }
 
     startTransition(async () => {
-      const res = await createJournalEntry(payload);
-      if (res && "success" in res && res.crisis) {
-        setCrisis({ severity: res.crisis.severity, eventId: res.crisis.eventId });
+      try {
+        const res = await createJournalEntry(payload);
+        if (res && "success" in res && res.crisis) {
+          setCrisis({ severity: res.crisis.severity, eventId: res.crisis.eventId });
+        }
+      } catch (err) {
+        if (isOfflineOrNetworkFailure(err)) {
+          enqueueOrExplain();
+        }
       }
     });
   }
