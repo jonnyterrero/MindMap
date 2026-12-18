@@ -1,17 +1,21 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { ANALYTICS_CONSENT_CHANGED_EVENT } from "@/lib/analytics-consent";
 import { Check, Link2, Share2 } from "lucide-react";
 import { GlassButton, GlassPanel } from "@/components/glass";
 import {
   AnalyticsEvent,
   referralLinkCopiedProps,
 } from "@/lib/analytics-events";
-import { captureEvent } from "@/lib/analytics";
 import {
   DEFAULT_APP_ORIGIN,
   buildReferralSignupUrl,
 } from "@/lib/attribution";
+import {
+  captureFunnelEvent,
+  flushQueuedFunnelEvents,
+} from "@/lib/attribution/funnel-capture";
 
 export type ShareBetaCardProps = {
   referralCode: string | null;
@@ -33,6 +37,14 @@ export function ShareBetaCard({
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  useEffect(() => {
+    flushQueuedFunnelEvents();
+    const onConsent = () => flushQueuedFunnelEvents();
+    window.addEventListener(ANALYTICS_CONSENT_CHANGED_EVENT, onConsent);
+    return () =>
+      window.removeEventListener(ANALYTICS_CONSENT_CHANGED_EVENT, onConsent);
+  }, []);
+
   const link = referralCode
     ? buildReferralSignupUrl(referralCode, origin)
     : null;
@@ -46,7 +58,7 @@ export function ShareBetaCard({
     try {
       await navigator.clipboard.writeText(link);
       setCopied(true);
-      captureEvent(
+      captureFunnelEvent(
         AnalyticsEvent.ReferralLinkCopied,
         referralLinkCopiedProps({ has_code: true }),
       );

@@ -11,7 +11,16 @@ import {
 } from "./types";
 
 function canUseStorage(): boolean {
-  return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
+  try {
+    return (
+      typeof window !== "undefined" &&
+      typeof window.localStorage !== "undefined" &&
+      window.localStorage !== null
+    );
+  } catch {
+    // Storage blocked by browser policy (SecurityError on the getter).
+    return false;
+  }
 }
 
 export function readStoredAttribution(): AttributionSnapshot | null {

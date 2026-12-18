@@ -323,6 +323,9 @@ BEGIN
     RETURN;
   END IF;
 
+  -- Bound storage: drop expired pending rows on each successful stash.
+  DELETE FROM public.pending_signup_attribution WHERE expires_at <= now();
+
   v_hash := public._email_sha256(p_email);
 
   INSERT INTO public.pending_signup_attribution (

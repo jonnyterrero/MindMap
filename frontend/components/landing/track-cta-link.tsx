@@ -7,8 +7,8 @@ import {
   attributionFlagsFromSnapshot,
   landingCtaClickedProps,
 } from "@/lib/analytics-events";
-import { captureEvent } from "@/lib/analytics";
 import { readStoredAttribution } from "@/lib/attribution";
+import { captureFunnelEvent } from "@/lib/attribution/funnel-capture";
 
 type CtaKind = "primary" | "secondary" | "nav" | "closing" | "preview";
 
@@ -28,8 +28,13 @@ export function TrackCtaLink({ href, cta, children, ...rest }: Props) {
       href={href}
       {...rest}
       onClick={() => {
-        const snap = readStoredAttribution();
-        captureEvent(
+        let snap = null;
+        try {
+          snap = readStoredAttribution();
+        } catch {
+          snap = null;
+        }
+        captureFunnelEvent(
           AnalyticsEvent.LandingCtaClicked,
           landingCtaClickedProps({
             cta,

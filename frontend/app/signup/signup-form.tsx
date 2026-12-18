@@ -22,13 +22,17 @@ import {
   signupCompletedProps,
   signupStartedProps,
 } from "@/lib/analytics-events";
-import { captureEvent } from "@/lib/analytics";
+import { ANALYTICS_CONSENT_CHANGED_EVENT } from "@/lib/analytics-consent";
 import {
   attributionFormFields,
   captureAttribution,
   readStoredAttribution,
   rememberReferralCode,
 } from "@/lib/attribution";
+import {
+  captureFunnelEvent,
+  flushQueuedFunnelEvents,
+} from "@/lib/attribution/funnel-capture";
 
 export function SignUpForm({
   inviteGateEnabled,
@@ -50,17 +54,30 @@ export function SignUpForm({
   const invited = Boolean(referralCode);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    captureAttribution({
-      searchParams: params,
-      documentReferrer: document.referrer,
-    });
-    if (referralCode) rememberReferralCode(referralCode);
+    try {
+      const params = new URLSearchParams(window.location.search);
+      captureAttribution({
+        searchParams: params,
+        documentReferrer: document.referrer,
+      });
+      if (referralCode) rememberReferralCode(referralCode);
+    } catch {
+      // Attribution is best-effort and must never block signup.
+    }
+
+    flushQueuedFunnelEvents();
+    const onConsent = () => flushQueuedFunnelEvents();
+    window.addEventListener(ANALYTICS_CONSENT_CHANGED_EVENT, onConsent);
 
     if (!startedRef.current) {
       startedRef.current = true;
-      const snap = readStoredAttribution();
-      captureEvent(
+      let snap = null;
+      try {
+        snap = readStoredAttribution();
+      } catch {
+        snap = null;
+      }
+      captureFunnelEvent(
         AnalyticsEvent.SignupStarted,
         signupStartedProps({
           invited,
@@ -68,6 +85,9 @@ export function SignUpForm({
         }),
       );
     }
+
+    return () =>
+      window.removeEventListener(ANALYTICS_CONSENT_CHANGED_EVENT, onConsent);
   }, [referralCode, invited]);
 
   async function handleSubmit(formData: FormData) {
@@ -82,10 +102,15 @@ export function SignUpForm({
     }
 
     // Re-attach first-touch attribution (hidden inputs may be stale).
-    const snap = readStoredAttribution();
-    const fields = attributionFormFields(snap);
-    for (const [key, value] of Object.entries(fields)) {
-      formData.set(key, value);
+    let snap = null;
+    try {
+      snap = readStoredAttribution();
+      const fields = attributionFormFields(snap);
+      for (const [key, value] of Object.entries(fields)) {
+        formData.set(key, value);
+      }
+    } catch {
+      snap = null;
     }
 
     setLoading(true);
@@ -96,7 +121,7 @@ export function SignUpForm({
       setError(result.error);
       setLoading(false);
     } else if (result?.confirmEmail) {
-      captureEvent(
+      captureFunnelEvent(
         AnalyticsEvent.SignupCompleted,
         signupCompletedProps({
           invited,
