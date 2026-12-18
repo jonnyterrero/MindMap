@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@/lib/supabase-server";
 import { detectCrisis, CRISIS_RESOURCES } from "@/lib/crisis-detection";
-import { consumeAiQuota, quotaExceededMessage } from "@/lib/ai-rate-limit";
+import { consumeAiQuota, aiQuotaDenial } from "@/lib/ai-rate-limit";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -50,10 +50,12 @@ export async function POST(req: Request) {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return new Response("AI is not configured", { status: 503 });
 
-  // Daily per-user quota (cost/abuse guardrail).
+  // Daily per-user quota (cost/abuse guardrail). Fail closed on RPC errors
+  // so a DB outage cannot open an unbounded Anthropic bill.
   const quotaCheck = await consumeAiQuota(supabase, "chat");
-  if (!quotaCheck.allowed) {
-    return new Response(quotaExceededMessage("chat"), { status: 429 });
+  const denial = aiQuotaDenial(quotaCheck, "chat");
+  if (denial) {
+    return new Response(denial.message, { status: denial.status });
   }
 
   // Crisis guardrail.

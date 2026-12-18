@@ -153,7 +153,7 @@ Run on clean checkout, 2026-12-15:
 |---------|--------|
 | Crisis keyword detection + resources | Present and tested (not a clinical screen). |
 | Medical / AI disclosure pages | Present; consent requires acknowledgment. |
-| AI rate limits | Present; fail-open on RPC errors (cost risk, not auth bypass). |
+| AI rate limits | Present; **fail-closed** on RPC errors (503, no Anthropic call). |
 | “No diagnosis” framing in engines | Present in TS + Python safety gate. |
 | International crisis numbers | US-centric (988 / 741741 / 911) — OK for US private beta; expand later. |
 
@@ -350,7 +350,7 @@ Effort is rough engineering intensity (not calendar estimates): **S** = small fo
 | # | Task | Effort | Acceptance |
 |---|------|--------|------------|
 | M3.1 | Legal review of privacy/terms/disclaimers (human counsel) | L (external) | Signed-off copy |
-| M3.2 | Abuse controls: tighter signup (CAPTCHA/rate), AI cost alarms | M | No unbounded Anthropic bill |
+| M3.2 | Abuse controls: tighter signup (CAPTCHA/rate), AI cost alarms | M | **Done (app):** fail-closed AI quota + signup rate limit; CAPTCHA/cost alarms optional follow-up |
 | M3.3 | Status page / uptime expectations; backup/restore drill | M | Documented RPO/RTO |
 | M3.4 | Optional TestFlight / Play closed testing | L | Store listing matches wellness framing (`docs/app-store-checklist.md`) |
 | M3.5 | Public waitlist → gradual rollout | M | Capacity + support scaled |

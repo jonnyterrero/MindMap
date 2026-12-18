@@ -77,12 +77,13 @@ export async function saveVoiceNote(
   }
 
   // 3. Sentiment + themes (best-effort; skipped silently once the daily
-  //    quota is spent — the note itself always saves).
+  //    quota is spent or the quota RPC is unavailable — fail closed so we
+  //    never call Anthropic unbounded. The note itself always saves).
   let sentiment: number | null = null;
   let themes: string[] = [];
   try {
     const quotaCheck = await consumeAiQuota(supabase, "voice_sentiment");
-    if (quotaCheck.allowed) {
+    if (quotaCheck.allowed && !quotaCheck.unavailable) {
       const a = await analyzeVoiceTranscript(text);
       sentiment = a.sentiment;
       themes = a.themes;
