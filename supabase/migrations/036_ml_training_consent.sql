@@ -59,4 +59,62 @@ ALTER TABLE public.user_privacy_settings
 COMMENT ON COLUMN public.user_privacy_settings.ml_training_opt_in IS
   'Optional opt-in for de-identified population ML training / research exports. Default false. Revocable anytime. Does not gate check-ins, insights, or medical-disclaimer flows.';
 
+-- ------------------------------------------------------------
+-- 3) Atomic opt-in / revoke: privacy toggle + append-only audit row
+--    A single plpgsql function runs in one transaction, so a failed
+--    consent insert cannot leave ml_training_opt_in ahead of the log.
+-- ------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.rpc_set_ml_training_consent(p_opt_in boolean)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_uid uuid := (SELECT auth.uid());
+  v_version text;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Not authenticated' USING ERRCODE = '42501';
+  END IF;
+  IF p_opt_in IS NULL THEN
+    RAISE EXCEPTION 'p_opt_in is required' USING ERRCODE = '22004';
+  END IF;
+
+  INSERT INTO public.user_privacy_settings (user_id, ml_training_opt_in)
+  VALUES (v_uid, p_opt_in)
+  ON CONFLICT (user_id) DO UPDATE
+    SET ml_training_opt_in = EXCLUDED.ml_training_opt_in;
+
+  v_version := '1.0/' || to_char(
+    clock_timestamp() AT TIME ZONE 'utc',
+    'YYYY-MM-DD"T"HH24:MI:SS.US"Z"'
+  );
+
+  INSERT INTO public.consent_records (
+    user_id,
+    consent_type,
+    consent_given,
+    consent_version,
+    ip_address
+  ) VALUES (
+    v_uid,
+    'ml_training',
+    p_opt_in,
+    v_version,
+    NULL
+  );
+
+  RETURN p_opt_in;
+END;
+$$;
+
+COMMENT ON FUNCTION public.rpc_set_ml_training_consent(boolean) IS
+  'Atomically upserts ml_training_opt_in and appends a consent_records audit row for the caller.';
+
+REVOKE ALL ON FUNCTION public.rpc_set_ml_training_consent(boolean) FROM PUBLIC;
+REVOKE EXECUTE ON FUNCTION public.rpc_set_ml_training_consent(boolean) FROM anon;
+GRANT EXECUTE ON FUNCTION public.rpc_set_ml_training_consent(boolean) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_set_ml_training_consent(boolean) TO service_role;
+
 COMMIT;

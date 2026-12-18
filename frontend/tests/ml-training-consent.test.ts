@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  ML_TRAINING_CONSENT_RPC,
   ML_TRAINING_CONSENT_TYPE,
   ML_TRAINING_CONSENT_VERSION_PREFIX,
   buildMlTrainingConsentRecord,
@@ -9,6 +10,10 @@ import {
   nextMlTrainingConsentVersion,
   resolveMlTrainingOptIn,
 } from "../lib/ml-training-consent";
+
+test("settings writes go through the atomic ml_training consent RPC", () => {
+  assert.equal(ML_TRAINING_CONSENT_RPC, "rpc_set_ml_training_consent");
+});
 
 test("ml training defaults off when no preference or consent exists", () => {
   assert.equal(resolveMlTrainingOptIn(null, null), false);

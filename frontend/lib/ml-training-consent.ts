@@ -8,6 +8,9 @@
 
 export const ML_TRAINING_CONSENT_TYPE = "ml_training" as const;
 
+/** Database RPC that writes the privacy toggle and consent audit row together. */
+export const ML_TRAINING_CONSENT_RPC = "rpc_set_ml_training_consent" as const;
+
 /** Document / policy version prefix; each grant/revoke appends a unique suffix. */
 export const ML_TRAINING_CONSENT_VERSION_PREFIX = "1.0";
 

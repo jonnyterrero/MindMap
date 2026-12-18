@@ -7,8 +7,8 @@ import { APP_THEME_IDS } from "@/lib/themes";
 import { userCalendarDate } from "@/lib/user-local-today";
 import { resolveAnalyticsOptIn } from "@/lib/analytics-consent";
 import {
+  ML_TRAINING_CONSENT_RPC,
   ML_TRAINING_CONSENT_TYPE,
-  buildMlTrainingConsentRecord,
   resolveMlTrainingOptIn,
 } from "@/lib/ml-training-consent";
 
@@ -119,26 +119,19 @@ export async function getMlTrainingPreference(): Promise<boolean> {
 }
 
 /**
- * Opt in or revoke ML-training consent. Updates the mutable privacy toggle and
- * appends an immutable consent_records audit row. Does not affect core features.
+ * Opt in or revoke ML-training consent. The RPC updates the mutable privacy
+ * toggle and appends an immutable consent_records audit row in one transaction.
+ * Does not affect core features.
  */
 export async function updateMlTrainingPreference(enabled: boolean) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Not authenticated" };
 
-  const { error: preferenceError } = await supabase
-    .from("user_privacy_settings")
-    .upsert(
-      { user_id: user.id, ml_training_opt_in: enabled },
-      { onConflict: "user_id" },
-    );
-  if (preferenceError) return { error: preferenceError.message };
-
-  const { error: consentError } = await supabase
-    .from("consent_records")
-    .insert(buildMlTrainingConsentRecord(user.id, enabled));
-  if (consentError) return { error: consentError.message };
+  const { error } = await supabase.rpc(ML_TRAINING_CONSENT_RPC, {
+    p_opt_in: enabled,
+  });
+  if (error) return { error: error.message };
 
   revalidatePath("/settings");
   return { success: true };
