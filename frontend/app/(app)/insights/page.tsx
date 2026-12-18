@@ -24,7 +24,7 @@ export default async function InsightsPage() {
           and none of it is medical advice.
         </p>
       </div>
-      <ClinicianSummarySection summary={summary} />
+      <ClinicianSummarySection summary={summary} initialFeedback={feedback} />
       <PredictionsSection initial={predictions} />
       <CorrelationsCard correlations={correlations} />
       <InsightsView insights={insights} initialFeedback={feedback} />

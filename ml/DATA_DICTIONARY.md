@@ -39,10 +39,13 @@ Cheap to maintain now, essential for clinician credibility and acquisition due d
   day was not logged the label is `NaN` (never a negative). Deprecated
   `add_forward_labels` keeps logged-row semantics for legacy tests only.
   Labels: `label_{migraine,anxiety,mood,pain_flare}` — see LABELS_AND_INSTRUMENTS.md.
-- **Personal patterns / shifts** live inside `mindmap_ml_summaries.payload` JSONB
-  (`personal_patterns`, `shifts`). Gated on a **10-day logged baseline**
+- **Personal patterns / shifts / weekly_trend** live inside
+  `mindmap_ml_summaries.payload` JSONB (`personal_patterns`, `shifts`,
+  optional `weekly_trend`). Gated on a **10-day logged baseline**
   (`BASELINE_DAYS = 10`); days 7–9 show trajectories + countdown only. Crisis
-  payloads force both lists empty.
+  payloads force patterns/shifts empty and omit `weekly_trend`.
+  `weekly_trend` compares the latest 7 calendar days vs the prior 7 for core
+  check-in dimensions (descriptive only; safety-gated).
 
 ## Lineage
 synthetic generator **or** allowlisted `serving/supabase_io.read_entries` (+ related

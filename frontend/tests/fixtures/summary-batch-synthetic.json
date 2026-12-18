@@ -1,0 +1,576 @@
+{
+  "source": "summary_batch --synthetic seed=0 n_days=60 user=anxiety_after_poor_sleep_01",
+  "synthetic_ready": {
+    "id": "fixture-ready",
+    "period_start": "2025-01-01",
+    "period_end": "2025-03-01",
+    "abstained": false,
+    "payload": {
+      "date_range": [
+        "2025-01-01",
+        "2025-03-01"
+      ],
+      "abstained": false,
+      "completeness": {
+        "logged_days": 55,
+        "span_days": 60,
+        "adherence": 0.917,
+        "current_streak": 24,
+        "longest_streak": 24
+      },
+      "readiness": {
+        "logged_days": 55,
+        "recommended_min_days": 10,
+        "ready": true,
+        "days_remaining": 0
+      },
+      "trajectories": [
+        {
+          "metric": "anxiety",
+          "label": "Anxiety",
+          "direction": "falling",
+          "mean": 2.97,
+          "statement": "Your anxiety has been falling lately (recent average 3.0)."
+        },
+        {
+          "metric": "depression",
+          "label": "Depression",
+          "direction": "falling",
+          "mean": 2.17,
+          "statement": "Your depression has been falling lately (recent average 2.2)."
+        },
+        {
+          "metric": "mood_valence",
+          "label": "Mood",
+          "direction": "falling",
+          "mean": 0.8,
+          "statement": "Your mood has been falling lately (recent average 0.8)."
+        },
+        {
+          "metric": "sleep_minutes",
+          "label": "Sleep duration",
+          "direction": "rising",
+          "mean": 436.8,
+          "statement": "Your sleep duration has been rising lately (recent average 436.8)."
+        },
+        {
+          "metric": "focus",
+          "label": "Focus",
+          "direction": "falling",
+          "mean": 6.57,
+          "statement": "Your focus has been falling lately (recent average 6.6)."
+        }
+      ],
+      "detected_patterns": [
+        {
+          "statement": "On the day after short sleep (< 6.0h), high anxiety occurred 80% of the time (8 of 10) \u2014 vs 15% overall. A possible pattern, not a cause.",
+          "citations": [
+            "MindMap seed summary \u2014 Sleep & symptoms",
+            "MindMap seed summary \u2014 Sleep & symptoms (replace with peer-reviewed source)"
+          ]
+        },
+        {
+          "statement": "On the day after short sleep (< 6.0h), high depression occurred 0% of the time (0 of 10) \u2014 vs 0% overall. A possible pattern, not a cause.",
+          "citations": [
+            "MindMap seed summary \u2014 Sleep & symptoms (replace with peer-reviewed source)"
+          ]
+        },
+        {
+          "statement": "Sleep duration changes tended to precede lower Anxiety about 1 day later \u2014 a strong possible pattern across 50 paired days. This is an association, not a cause.",
+          "citations": []
+        },
+        {
+          "statement": "Productivity changes tended to precede lower Sleep quality about 1 day later \u2014 a weak possible pattern across 43 paired days. This is an association, not a cause.",
+          "citations": []
+        },
+        {
+          "statement": "Depression changes tended to precede lower Temperature about 2 days later \u2014 a weak possible pattern across 48 paired days. This is an association, not a cause.",
+          "citations": []
+        }
+      ],
+      "personal_patterns": [
+        {
+          "statement": "On days after shorter sleep, your anxiety tended to be higher \u2014 a possible pattern across 50 paired days. This is an association, not a cause.",
+          "kind": "association",
+          "input": "sleep_minutes",
+          "outcome": "anxiety",
+          "lag": 1,
+          "rho": -0.535,
+          "n": 50,
+          "evidence_citations": [
+            "MindMap seed summary \u2014 Sleep & symptoms",
+            "MindMap seed summary \u2014 Sleep & symptoms (replace with peer-reviewed source)"
+          ]
+        }
+      ],
+      "shifts": [
+        {
+          "statement": "Your recent anxiety tended to be lower than your earlier baseline (recent median 1.0 vs baseline 2.5) \u2014 a possible shift worth noticing. This is a pattern in your own data, not a diagnosis.",
+          "metric": "anxiety",
+          "direction": "down",
+          "magnitude_sd": 2.02,
+          "recent_median": 1.0,
+          "baseline_median": 2.5
+        }
+      ],
+      "weekly_trend": {
+        "window_days": 7,
+        "recent_start": "2025-02-23",
+        "recent_end": "2025-03-01",
+        "prior_start": "2025-02-16",
+        "prior_end": "2025-02-22",
+        "dimensions": [
+          {
+            "metric": "anxiety",
+            "label": "anxiety",
+            "recent_mean": 2.14,
+            "prior_mean": 2.43,
+            "direction": "similar",
+            "delta": -0.29
+          },
+          {
+            "metric": "depression",
+            "label": "depression",
+            "recent_mean": 2.43,
+            "prior_mean": 2.0,
+            "direction": "higher",
+            "delta": 0.43
+          },
+          {
+            "metric": "mood_valence",
+            "label": "mood",
+            "recent_mean": 1.0,
+            "prior_mean": 0.57,
+            "direction": "higher",
+            "delta": 0.43
+          },
+          {
+            "metric": "sleep_minutes",
+            "label": "sleep duration",
+            "recent_mean": 430.86,
+            "prior_mean": 460.57,
+            "direction": "similar",
+            "delta": -29.71
+          },
+          {
+            "metric": "focus",
+            "label": "focus",
+            "recent_mean": 6.86,
+            "prior_mean": 6.29,
+            "direction": "higher",
+            "delta": 0.57
+          }
+        ],
+        "statement": "Over the latest 7 days, your focus tended to be higher (6.9 vs 6.3) and your depression tended to be higher (2.4 vs 2.0) compared with the prior 7 days. This is a descriptive pattern in your own check-ins, not a diagnosis."
+      },
+      "watch_items": [
+        {
+          "outcome": "anxiety",
+          "horizon": 1,
+          "probability": 0.133,
+          "method": "recent_daily_rate",
+          "statement": "Based on your recent logs, the chance of high anxiety tomorrow is about 13%. This is an estimate from your own history, not a diagnosis."
+        },
+        {
+          "outcome": "anxiety",
+          "horizon": 7,
+          "probability": 0.804,
+          "method": "empirical_7d_window",
+          "statement": "Based on your recent logs, the chance of high anxiety the next 7 days is about 80%. This is an estimate from your own history, not a diagnosis."
+        },
+        {
+          "outcome": "depression",
+          "horizon": 1,
+          "probability": 0.033,
+          "method": "recent_daily_rate",
+          "statement": "Based on your recent logs, the chance of high depression tomorrow is about 3%. This is an estimate from your own history, not a diagnosis."
+        },
+        {
+          "outcome": "depression",
+          "horizon": 7,
+          "probability": 0.02,
+          "method": "empirical_7d_window",
+          "statement": "Based on your recent logs, the chance of high depression the next 7 days is about 2%. This is an estimate from your own history, not a diagnosis."
+        }
+      ],
+      "instruments": {},
+      "safety_flags": [],
+      "crisis": null,
+      "disclaimers": [
+        "This is a pattern summary from self-tracked data \u2014 not a diagnosis or medical advice.",
+        "Associations are possible patterns, not proven causes.",
+        "Discuss anything concerning with a qualified professional."
+      ]
+    },
+    "model_version": "tier0_descriptive_v1",
+    "created_at": "2025-01-20T00:00:00Z"
+  },
+  "baseline_countdown": {
+    "id": "fixture-countdown",
+    "period_start": "2025-01-01",
+    "period_end": "2025-01-08",
+    "abstained": false,
+    "payload": {
+      "date_range": [
+        "2025-01-01",
+        "2025-01-08"
+      ],
+      "abstained": false,
+      "completeness": {
+        "logged_days": 8,
+        "span_days": 8,
+        "adherence": 1.0,
+        "current_streak": 8,
+        "longest_streak": 8
+      },
+      "readiness": {
+        "logged_days": 8,
+        "recommended_min_days": 10,
+        "ready": false,
+        "days_remaining": 2
+      },
+      "trajectories": [
+        {
+          "metric": "anxiety",
+          "label": "Anxiety",
+          "direction": "rising",
+          "mean": 4.25,
+          "statement": "Your anxiety has been rising lately (recent average 4.2)."
+        },
+        {
+          "metric": "depression",
+          "label": "Depression",
+          "direction": "stable",
+          "mean": 2.0,
+          "statement": "Your depression has been stable lately (recent average 2.0)."
+        },
+        {
+          "metric": "mood_valence",
+          "label": "Mood",
+          "direction": "stable",
+          "mean": 1.0,
+          "statement": "Your mood has been stable lately (recent average 1.0)."
+        },
+        {
+          "metric": "sleep_minutes",
+          "label": "Sleep duration",
+          "direction": "stable",
+          "mean": 420.0,
+          "statement": "Your sleep duration has been stable lately (recent average 420.0)."
+        },
+        {
+          "metric": "focus",
+          "label": "Focus",
+          "direction": "stable",
+          "mean": 6.0,
+          "statement": "Your focus has been stable lately (recent average 6.0)."
+        }
+      ],
+      "detected_patterns": [],
+      "personal_patterns": [],
+      "shifts": [],
+      "watch_items": [],
+      "instruments": {},
+      "safety_flags": [],
+      "crisis": null,
+      "disclaimers": [
+        "This is a pattern summary from self-tracked data \u2014 not a diagnosis or medical advice.",
+        "Associations are possible patterns, not proven causes.",
+        "Discuss anything concerning with a qualified professional."
+      ]
+    },
+    "model_version": "tier0_descriptive_v1",
+    "created_at": "2025-01-08T00:00:00Z"
+  },
+  "crisis_suppressed": {
+    "id": "fixture-crisis",
+    "period_start": "2025-01-01",
+    "period_end": "2025-03-01",
+    "abstained": false,
+    "payload": {
+      "date_range": [
+        "2025-01-01",
+        "2025-03-01"
+      ],
+      "abstained": false,
+      "completeness": {
+        "logged_days": 55,
+        "span_days": 60,
+        "adherence": 0.917,
+        "current_streak": 24,
+        "longest_streak": 24
+      },
+      "readiness": {
+        "logged_days": 55,
+        "recommended_min_days": 10,
+        "ready": true,
+        "days_remaining": 0
+      },
+      "trajectories": [
+        {
+          "metric": "anxiety",
+          "label": "Anxiety",
+          "direction": "falling",
+          "mean": 2.97,
+          "statement": "Your anxiety has been falling lately (recent average 3.0)."
+        },
+        {
+          "metric": "depression",
+          "label": "Depression",
+          "direction": "falling",
+          "mean": 2.17,
+          "statement": "Your depression has been falling lately (recent average 2.2)."
+        },
+        {
+          "metric": "mood_valence",
+          "label": "Mood",
+          "direction": "falling",
+          "mean": 0.8,
+          "statement": "Your mood has been falling lately (recent average 0.8)."
+        },
+        {
+          "metric": "sleep_minutes",
+          "label": "Sleep duration",
+          "direction": "rising",
+          "mean": 436.8,
+          "statement": "Your sleep duration has been rising lately (recent average 436.8)."
+        },
+        {
+          "metric": "focus",
+          "label": "Focus",
+          "direction": "falling",
+          "mean": 6.57,
+          "statement": "Your focus has been falling lately (recent average 6.6)."
+        }
+      ],
+      "detected_patterns": [
+        {
+          "statement": "On the day after short sleep (< 6.0h), high anxiety occurred 80% of the time (8 of 10) \u2014 vs 15% overall. A possible pattern, not a cause.",
+          "citations": [
+            "MindMap seed summary \u2014 Sleep & symptoms",
+            "MindMap seed summary \u2014 Sleep & symptoms (replace with peer-reviewed source)"
+          ]
+        },
+        {
+          "statement": "On the day after short sleep (< 6.0h), high depression occurred 0% of the time (0 of 10) \u2014 vs 0% overall. A possible pattern, not a cause.",
+          "citations": [
+            "MindMap seed summary \u2014 Sleep & symptoms (replace with peer-reviewed source)"
+          ]
+        },
+        {
+          "statement": "Sleep duration changes tended to precede lower Anxiety about 1 day later \u2014 a strong possible pattern across 50 paired days. This is an association, not a cause.",
+          "citations": []
+        },
+        {
+          "statement": "Productivity changes tended to precede lower Sleep quality about 1 day later \u2014 a weak possible pattern across 43 paired days. This is an association, not a cause.",
+          "citations": []
+        },
+        {
+          "statement": "Depression changes tended to precede lower Temperature about 2 days later \u2014 a weak possible pattern across 48 paired days. This is an association, not a cause.",
+          "citations": []
+        }
+      ],
+      "personal_patterns": [],
+      "shifts": [],
+      "watch_items": [
+        {
+          "outcome": "anxiety",
+          "horizon": 1,
+          "probability": 0.133,
+          "method": "recent_daily_rate",
+          "statement": "Based on your recent logs, the chance of high anxiety tomorrow is about 13%. This is an estimate from your own history, not a diagnosis."
+        },
+        {
+          "outcome": "anxiety",
+          "horizon": 7,
+          "probability": 0.804,
+          "method": "empirical_7d_window",
+          "statement": "Based on your recent logs, the chance of high anxiety the next 7 days is about 80%. This is an estimate from your own history, not a diagnosis."
+        },
+        {
+          "outcome": "depression",
+          "horizon": 1,
+          "probability": 0.033,
+          "method": "recent_daily_rate",
+          "statement": "Based on your recent logs, the chance of high depression tomorrow is about 3%. This is an estimate from your own history, not a diagnosis."
+        },
+        {
+          "outcome": "depression",
+          "horizon": 7,
+          "probability": 0.02,
+          "method": "empirical_7d_window",
+          "statement": "Based on your recent logs, the chance of high depression the next 7 days is about 2%. This is an estimate from your own history, not a diagnosis."
+        }
+      ],
+      "instruments": {
+        "phq9": {
+          "total": 2,
+          "severity": "minimal",
+          "disclaimer": "Screening severity, not a diagnosis."
+        }
+      },
+      "safety_flags": [
+        "phq9_item9_positive"
+      ],
+      "crisis": {
+        "severity": "critical",
+        "title": "Your safety matters \u2014 help is available now",
+        "body": "What you wrote sounds really hard. You don't have to face it alone. Please reach out to one of these now.",
+        "resources": [
+          {
+            "label": "988 Suicide & Crisis Lifeline",
+            "detail": "Call or text 988 (US, 24/7)",
+            "href": "tel:988"
+          },
+          {
+            "label": "Crisis Text Line",
+            "detail": "Text HOME to 741741",
+            "href": "sms:741741?&body=HOME"
+          },
+          {
+            "label": "Emergency services",
+            "detail": "Call 911 if you are in immediate danger",
+            "href": "tel:911"
+          }
+        ]
+      },
+      "disclaimers": [
+        "This is a pattern summary from self-tracked data \u2014 not a diagnosis or medical advice.",
+        "Associations are possible patterns, not proven causes.",
+        "Discuss anything concerning with a qualified professional."
+      ]
+    },
+    "model_version": "tier0_descriptive_v1",
+    "created_at": "2025-01-20T00:00:00Z"
+  },
+  "legacy_omit_keys": {
+    "id": "fixture-legacy",
+    "period_start": "2025-01-01",
+    "period_end": "2025-03-01",
+    "abstained": false,
+    "payload": {
+      "date_range": [
+        "2025-01-01",
+        "2025-03-01"
+      ],
+      "abstained": false,
+      "completeness": {
+        "logged_days": 55,
+        "span_days": 60,
+        "adherence": 0.917,
+        "current_streak": 24,
+        "longest_streak": 24
+      },
+      "readiness": {
+        "logged_days": 55,
+        "recommended_min_days": 10,
+        "ready": true,
+        "days_remaining": 0
+      },
+      "trajectories": [
+        {
+          "metric": "anxiety",
+          "label": "Anxiety",
+          "direction": "falling",
+          "mean": 2.97,
+          "statement": "Your anxiety has been falling lately (recent average 3.0)."
+        },
+        {
+          "metric": "depression",
+          "label": "Depression",
+          "direction": "falling",
+          "mean": 2.17,
+          "statement": "Your depression has been falling lately (recent average 2.2)."
+        },
+        {
+          "metric": "mood_valence",
+          "label": "Mood",
+          "direction": "falling",
+          "mean": 0.8,
+          "statement": "Your mood has been falling lately (recent average 0.8)."
+        },
+        {
+          "metric": "sleep_minutes",
+          "label": "Sleep duration",
+          "direction": "rising",
+          "mean": 436.8,
+          "statement": "Your sleep duration has been rising lately (recent average 436.8)."
+        },
+        {
+          "metric": "focus",
+          "label": "Focus",
+          "direction": "falling",
+          "mean": 6.57,
+          "statement": "Your focus has been falling lately (recent average 6.6)."
+        }
+      ],
+      "detected_patterns": [
+        {
+          "statement": "On the day after short sleep (< 6.0h), high anxiety occurred 80% of the time (8 of 10) \u2014 vs 15% overall. A possible pattern, not a cause.",
+          "citations": [
+            "MindMap seed summary \u2014 Sleep & symptoms",
+            "MindMap seed summary \u2014 Sleep & symptoms (replace with peer-reviewed source)"
+          ]
+        },
+        {
+          "statement": "On the day after short sleep (< 6.0h), high depression occurred 0% of the time (0 of 10) \u2014 vs 0% overall. A possible pattern, not a cause.",
+          "citations": [
+            "MindMap seed summary \u2014 Sleep & symptoms (replace with peer-reviewed source)"
+          ]
+        },
+        {
+          "statement": "Sleep duration changes tended to precede lower Anxiety about 1 day later \u2014 a strong possible pattern across 50 paired days. This is an association, not a cause.",
+          "citations": []
+        },
+        {
+          "statement": "Productivity changes tended to precede lower Sleep quality about 1 day later \u2014 a weak possible pattern across 43 paired days. This is an association, not a cause.",
+          "citations": []
+        },
+        {
+          "statement": "Depression changes tended to precede lower Temperature about 2 days later \u2014 a weak possible pattern across 48 paired days. This is an association, not a cause.",
+          "citations": []
+        }
+      ],
+      "watch_items": [
+        {
+          "outcome": "anxiety",
+          "horizon": 1,
+          "probability": 0.133,
+          "method": "recent_daily_rate",
+          "statement": "Based on your recent logs, the chance of high anxiety tomorrow is about 13%. This is an estimate from your own history, not a diagnosis."
+        },
+        {
+          "outcome": "anxiety",
+          "horizon": 7,
+          "probability": 0.804,
+          "method": "empirical_7d_window",
+          "statement": "Based on your recent logs, the chance of high anxiety the next 7 days is about 80%. This is an estimate from your own history, not a diagnosis."
+        },
+        {
+          "outcome": "depression",
+          "horizon": 1,
+          "probability": 0.033,
+          "method": "recent_daily_rate",
+          "statement": "Based on your recent logs, the chance of high depression tomorrow is about 3%. This is an estimate from your own history, not a diagnosis."
+        },
+        {
+          "outcome": "depression",
+          "horizon": 7,
+          "probability": 0.02,
+          "method": "empirical_7d_window",
+          "statement": "Based on your recent logs, the chance of high depression the next 7 days is about 2%. This is an estimate from your own history, not a diagnosis."
+        }
+      ],
+      "instruments": {},
+      "safety_flags": [],
+      "crisis": null,
+      "disclaimers": [
+        "This is a pattern summary from self-tracked data \u2014 not a diagnosis or medical advice.",
+        "Associations are possible patterns, not proven causes.",
+        "Discuss anything concerning with a qualified professional."
+      ]
+    },
+    "model_version": "tier0_descriptive_v1",
+    "created_at": "2025-01-20T00:00:00Z"
+  }
+}

@@ -55,6 +55,19 @@ test("retention email bodies never include mood, symptoms, journal, scores, or m
   }
 });
 
+test("weekly recap email CTA opens /recap (not /home)", () => {
+  const copy = retentionEmailBody({
+    kind: "weekly_recap",
+    appOrigin: "https://getmindmapplus.app",
+    unsubscribeUrl:
+      "https://getmindmapplus.app/api/email/unsubscribe?token=abc",
+  });
+  assert.match(copy.text, /getmindmapplus\.app\/recap/);
+  assert.match(copy.html, /href="https:\/\/getmindmapplus\.app\/recap"/);
+  assert.doesNotMatch(copy.text, /\/home/);
+  assert.doesNotMatch(copy.html, /\/home/);
+});
+
 test("milestone and consistency user-facing copy avoids guilt and clinical overclaim", () => {
   for (const day of ALL_MILESTONE_DAYS) {
     const c = milestoneContent(day, {

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { GlassButton, GlassPanel } from "@/components/glass";
 import { CheckInPreview } from "@/components/landing/check-in-preview";
+import { TrackCtaLink } from "@/components/landing/track-cta-link";
 import {
   getPrimarySignupCta,
   getSecondaryInviteCta,
@@ -94,14 +95,16 @@ export function LandingHero({
             ) : (
               <>
                 <GlassButton asChild glow>
-                  <Link href={primary.href}>
+                  <TrackCtaLink href={primary.href} cta="primary">
                     {primary.label}
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
-                  </Link>
+                  </TrackCtaLink>
                 </GlassButton>
                 {secondary ? (
                   <GlassButton asChild>
-                    <Link href={secondary.href}>{secondary.label}</Link>
+                    <TrackCtaLink href={secondary.href} cta="secondary">
+                      {secondary.label}
+                    </TrackCtaLink>
                   </GlassButton>
                 ) : null}
               </>

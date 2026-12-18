@@ -17,7 +17,9 @@ export function retentionEmailBody(input: {
   appOrigin: string;
   unsubscribeUrl: string;
 }): { subject: string; text: string; html: string } {
-  const homeUrl = `${input.appOrigin.replace(/\/$/, "")}/home`;
+  const origin = input.appOrigin.replace(/\/$/, "");
+  const homeUrl = `${origin}/home`;
+  const recapUrl = `${origin}/recap`;
   const unsub = input.unsubscribeUrl;
 
   if (input.kind === "lapse_nudge") {
@@ -47,9 +49,9 @@ export function retentionEmailBody(input: {
   const text = [
     "Your weekly MindMap note is ready in the app.",
     "",
-    "Open MindMap to see your week at a glance — we keep the details in-app, not in email.",
+    "Open your weekly rhythm recap — we keep the details in-app, not in email.",
     "",
-    `Open MindMap: ${homeUrl}`,
+    `Open weekly recap: ${recapUrl}`,
     "",
     "We never include how you're feeling in these emails.",
     "",
@@ -57,8 +59,8 @@ export function retentionEmailBody(input: {
   ].join("\n");
   const html = [
     "<p>Your weekly MindMap note is ready in the app.</p>",
-    "<p>Open MindMap to see your week at a glance — we keep the details in-app, not in email.</p>",
-    `<p><a href="${escapeAttr(homeUrl)}">Open MindMap</a></p>`,
+    "<p>Open your weekly rhythm recap — we keep the details in-app, not in email.</p>",
+    `<p><a href="${escapeAttr(recapUrl)}">Open weekly recap</a></p>`,
     "<p>We never include how you're feeling in these emails.</p>",
     `<p style="font-size:12px;color:#666"><a href="${escapeAttr(unsub)}">Unsubscribe</a></p>`,
   ].join("");

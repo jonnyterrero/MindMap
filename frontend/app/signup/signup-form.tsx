@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { signUp, resendConfirmation } from "@/app/login/actions";
-import { Brain, MailCheck } from "lucide-react";
+import { signUp, resendConfirmation } from "@/app/signup/actions";
+import { Brain, MailCheck, Sparkles } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -16,11 +16,30 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  AnalyticsEvent,
+  attributionFlagsFromSnapshot,
+  signupCompletedProps,
+  signupStartedProps,
+} from "@/lib/analytics-events";
+import { ANALYTICS_CONSENT_CHANGED_EVENT } from "@/lib/analytics-consent";
+import {
+  attributionFormFields,
+  captureAttribution,
+  readStoredAttribution,
+  rememberReferralCode,
+} from "@/lib/attribution";
+import {
+  captureFunnelEvent,
+  flushQueuedFunnelEvents,
+} from "@/lib/attribution/funnel-capture";
 
 export function SignUpForm({
   inviteGateEnabled,
+  referralCode = null,
 }: {
   inviteGateEnabled: boolean;
+  referralCode?: string | null;
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -30,6 +49,46 @@ export function SignUpForm({
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [resendMsg, setResendMsg] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
+  const startedRef = useRef(false);
+
+  const invited = Boolean(referralCode);
+
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      captureAttribution({
+        searchParams: params,
+        documentReferrer: document.referrer,
+      });
+      if (referralCode) rememberReferralCode(referralCode);
+    } catch {
+      // Attribution is best-effort and must never block signup.
+    }
+
+    flushQueuedFunnelEvents();
+    const onConsent = () => flushQueuedFunnelEvents();
+    window.addEventListener(ANALYTICS_CONSENT_CHANGED_EVENT, onConsent);
+
+    if (!startedRef.current) {
+      startedRef.current = true;
+      let snap = null;
+      try {
+        snap = readStoredAttribution();
+      } catch {
+        snap = null;
+      }
+      captureFunnelEvent(
+        AnalyticsEvent.SignupStarted,
+        signupStartedProps({
+          invited,
+          attribution: attributionFlagsFromSnapshot(snap),
+        }),
+      );
+    }
+
+    return () =>
+      window.removeEventListener(ANALYTICS_CONSENT_CHANGED_EVENT, onConsent);
+  }, [referralCode, invited]);
 
   async function handleSubmit(formData: FormData) {
     setError(null);
@@ -42,6 +101,18 @@ export function SignUpForm({
       return;
     }
 
+    // Re-attach first-touch attribution (hidden inputs may be stale).
+    let snap = null;
+    try {
+      snap = readStoredAttribution();
+      const fields = attributionFormFields(snap);
+      for (const [key, value] of Object.entries(fields)) {
+        formData.set(key, value);
+      }
+    } catch {
+      snap = null;
+    }
+
     setLoading(true);
     const result = await signUp(formData);
     // With email confirmation on, signUp returns { confirmEmail, email } rather
@@ -50,6 +121,13 @@ export function SignUpForm({
       setError(result.error);
       setLoading(false);
     } else if (result?.confirmEmail) {
+      captureFunnelEvent(
+        AnalyticsEvent.SignupCompleted,
+        signupCompletedProps({
+          invited,
+          attribution: attributionFlagsFromSnapshot(snap),
+        }),
+      );
       setSentTo(result.email ?? (formData.get("email") as string));
       setLoading(false);
     }
@@ -131,6 +209,12 @@ export function SignUpForm({
             <span className="mt-2 block text-xs text-muted-foreground">
               MindMap is a self-tracking tool, not medical advice.
             </span>
+            {invited ? (
+              <span className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                Invited to the MindMap free beta
+              </span>
+            ) : null}
             {inviteGateEnabled ? (
               <span className="mt-2 block text-xs text-muted-foreground">
                 Private beta may require an invite code. No code?{" "}

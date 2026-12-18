@@ -26,18 +26,23 @@ def _all_statements(summary) -> list[str]:
     out += [p.statement for p in summary.personal_patterns]
     out += [s.statement for s in summary.shifts]
     out += [w["statement"] for w in summary.watch_items]
+    if summary.weekly_trend is not None:
+        out.append(summary.weekly_trend.statement)
     return out
 
 
 def _risk_claim_statements(summary) -> list[str]:
-    # patterns + shifts + watch items are risk claims (must carry uncertainty framing);
-    # trajectories are descriptive of the user's own data (framing not required).
-    return (
+    # patterns + shifts + watch items + weekly_trend are risk claims (must carry
+    # uncertainty framing); trajectories are descriptive of the user's own data.
+    out = (
         [p.statement for p in summary.detected_patterns]
         + [p.statement for p in summary.personal_patterns]
         + [s.statement for s in summary.shifts]
         + [w["statement"] for w in summary.watch_items]
     )
+    if summary.weekly_trend is not None:
+        out.append(summary.weekly_trend.statement)
+    return out
 
 
 def test_rich_user_summary_is_grounded(rich_user) -> None:

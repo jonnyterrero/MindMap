@@ -17,7 +17,16 @@ name: ML mindmap graph batch (daily)
 on:
   schedule:
     - cron: "30 8 * * *" # daily 08:30 UTC (offset from the summary batch)
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry-run (build rows; do not write to Supabase)"
+        type: boolean
+        default: false
+      check_config_only:
+        description: "Only run --check-config preflight (no batch)"
+        type: boolean
+        default: false
 
 concurrency:
   group: ml-graph-batch
@@ -76,8 +85,24 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Run graph batch
+      - name: Install deps
         if: steps.guard.outputs.run == 'true'
+        working-directory: ml
+        run: |
+          uv sync
+          uv pip install supabase anthropic
+
+      - name: Config preflight (--check-config)
+        if: steps.guard.outputs.run == 'true'
+        working-directory: ml
+        env:
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          export SUPABASE_SERVICE_ROLE_KEY="$(printf '%s' "$SUPABASE_SERVICE_ROLE_KEY" | tr -d '\r\n[:space:]')"
+          uv run python -m mindmap_ml.serving.graph_batch --check-config
+
+      - name: Run graph batch
+        if: steps.guard.outputs.run == 'true' && inputs.check_config_only != true
         working-directory: ml
         env:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -90,6 +115,16 @@ jobs:
           ML_JOURNAL_DECRYPT_SECRET: ${{ secrets.ML_JOURNAL_DECRYPT_SECRET }}
         run: |
           export SUPABASE_SERVICE_ROLE_KEY="$(printf '%s' "$SUPABASE_SERVICE_ROLE_KEY" | tr -d '\r\n[:space:]')"
-          uv sync
-          uv pip install supabase anthropic
-          uv run python -m mindmap_ml.serving.graph_batch ${{ steps.guard.outputs.llm }}
+          EXTRA=""
+          if [ "${{ inputs.dry_run }}" = "true" ]; then EXTRA="--dry-run"; fi
+          uv run python -m mindmap_ml.serving.graph_batch ${{ steps.guard.outputs.llm }} $EXTRA --health-artifact batch-health-graph.json
+
+      - name: Upload batch health artifact
+        if: steps.guard.outputs.run == 'true' && inputs.check_config_only != true && always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ml-graph-batch-health
+          path: |
+            ml/batch-health-graph.json
+            ml/batch-health-graph.md
+          if-no-files-found: ignore

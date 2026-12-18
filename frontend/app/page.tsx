@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import {
   Brain,
@@ -23,8 +24,19 @@ import {
   getSecondaryInviteCta,
 } from "@/lib/open-beta-cta";
 import { GlassButton, GlassPanel } from "@/components/glass";
+import { AttributionCapture } from "@/components/landing/attribution-capture";
 import { LandingHero } from "@/components/landing/landing-hero";
 import { PublicFooter } from "@/components/landing/public-footer";
+import { TrackCtaLink } from "@/components/landing/track-cta-link";
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: "https://getmindmapplus.app",
+  },
+  openGraph: {
+    url: "https://getmindmapplus.app",
+  },
+};
 
 const trustItems = [
   { icon: Lock, label: "Journal entries encrypted (AES-256-GCM)" },
@@ -139,6 +151,7 @@ export default async function LandingPage() {
     // <body> paints the gradient. Re-declaring either would double-paint the
     // translucent gradient and pin signed-in visitors to the default palette.
     <div className="min-h-screen">
+      <AttributionCapture />
       <a href="#main-content" className="skip-link">
         Skip to content
       </a>
@@ -174,7 +187,9 @@ export default async function LandingPage() {
                   Sign in
                 </Link>
                 <GlassButton asChild glow className="min-h-11 px-4">
-                  <Link href={primaryCta.href}>{primaryCta.label}</Link>
+                  <TrackCtaLink href={primaryCta.href} cta="nav">
+                    {primaryCta.label}
+                  </TrackCtaLink>
                 </GlassButton>
               </>
             )}
@@ -378,11 +393,15 @@ export default async function LandingPage() {
               ) : (
                 <>
                   <GlassButton asChild glow>
-                    <Link href={primaryCta.href}>{primaryCta.label}</Link>
+                    <TrackCtaLink href={primaryCta.href} cta="closing">
+                      {primaryCta.label}
+                    </TrackCtaLink>
                   </GlassButton>
                   {secondaryCta ? (
                     <GlassButton asChild>
-                      <Link href={secondaryCta.href}>{secondaryCta.label}</Link>
+                      <TrackCtaLink href={secondaryCta.href} cta="closing">
+                        {secondaryCta.label}
+                      </TrackCtaLink>
                     </GlassButton>
                   ) : null}
                 </>
