@@ -112,6 +112,21 @@ export type ClinicianSummaryRow = {
   created_at: string;
 };
 
+/** True for feedback-only `mindmap_insights` stubs (never show in insight streams). */
+export function isMlSummaryFeedbackStub(row: {
+  insight_type?: unknown;
+  signals?: unknown;
+}): boolean {
+  const signals = row.signals as { source?: unknown; item_key?: unknown } | null;
+  if (signals && signals.source === "ml_summary") return true;
+  const key = typeof signals?.item_key === "string" ? signals.item_key : "";
+  return key.startsWith("ml_pp:") || key.startsWith("ml_shift:");
+}
+
+/** Exclude feedback stubs from a mindmap_insights query (PostgREST JSON filter). */
+export const ML_SUMMARY_STUB_FILTER =
+  "signals->>source.is.null,signals->>source.neq.ml_summary";
+
 /** Non-PHI feedback key for a personal pattern (no notes / free text). */
 export function personalPatternItemKey(p: SummaryPersonalPattern): string {
   return `ml_pp:${p.input}:${p.outcome}:${p.lag}`;

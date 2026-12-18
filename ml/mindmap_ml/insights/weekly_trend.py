@@ -104,7 +104,9 @@ def _build_statement(dims: list[DimensionTrend]) -> str | None:
     )
 
 
-def weekly_trend(daily_user_df: pd.DataFrame) -> WeeklyTrend | None:
+def weekly_trend(
+    daily_user_df: pd.DataFrame, *, gate_drops: list[int] | None = None
+) -> WeeklyTrend | None:
     """Build a gated weekly descriptive trend, or None if ineligible / blocked."""
     if daily_user_df is None or daily_user_df.empty:
         return None
@@ -161,6 +163,8 @@ def weekly_trend(daily_user_df: pd.DataFrame) -> WeeklyTrend | None:
         return None
     gate = check_output(stmt, is_risk_claim=True)
     if not gate.allowed:
+        if gate_drops is not None:
+            gate_drops[0] += 1
         return None
 
     return WeeklyTrend(

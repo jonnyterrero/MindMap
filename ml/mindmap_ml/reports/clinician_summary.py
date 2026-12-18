@@ -211,7 +211,8 @@ def build_clinician_summary(
 
     # Crisis routing comes first: suppress personal_patterns, shifts, weekly_trend.
     if crisis is None and readiness["ready"]:
-        for p in personal_patterns(daily):
+        for p in personal_patterns(daily, gate_drops=drops):
+            # Patterns already drop gate failures; re-check as a safety net.
             gated = _gate_or_drop(p.statement, drops=drops)
             if gated is None:
                 continue
@@ -227,7 +228,7 @@ def build_clinician_summary(
                     evidence_citations=p.evidence_citations,
                 )
             )
-        for s in detect_shifts(daily):
+        for s in detect_shifts(daily, gate_drops=drops):
             gated = _gate_or_drop(s.statement, drops=drops)
             if gated is None:
                 continue
@@ -242,7 +243,7 @@ def build_clinician_summary(
                 )
             )
         # Days 10–30+ weekly descriptive comparison (data-only payload field).
-        wt = weekly_trend(daily)
+        wt = weekly_trend(daily, gate_drops=drops)
 
     # Legacy evidence-grounded patterns + forecasts: still gated at ~30 logged days.
     legacy_ready = stats.logged_days >= min_days

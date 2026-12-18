@@ -28,6 +28,28 @@ def test_emit_writes_json_and_md(tmp_path: Path, capsys) -> None:
     assert artifact.with_suffix(".md").exists()
 
 
+def test_safety_gate_drops_are_counted_at_source(monkeypatch) -> None:
+    """Patterns/shifts drop gated text internally; health stats must still count it."""
+    from mindmap_ml.insights import patterns as patterns_mod
+    from mindmap_ml.reports.clinician_summary import build_clinician_summary
+
+    real = patterns_mod.check_output
+
+    def _reject(text: str, *, is_risk_claim: bool = True):
+        res = real(text, is_risk_claim=is_risk_claim)
+        # Force a drop on association-style pattern statements only.
+        if "association" in text.lower() or "paired" in text.lower():
+            res.allowed = False
+        return res
+
+    monkeypatch.setattr(patterns_mod, "check_output", _reject)
+    full = generate_dataset(seed=0, n_days=60)
+    user = full[full["user_id"] == "anxiety_after_poor_sleep_01"].copy()
+    summary = build_clinician_summary(user)
+    assert summary.personal_patterns == []
+    assert summary.safety_gate_drops >= 1
+
+
 def test_build_summary_rows_fills_health_stats() -> None:
     full = generate_dataset(seed=0, n_days=40)
     users = sorted(full["user_id"].unique())[:3]

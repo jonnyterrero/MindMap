@@ -12,6 +12,7 @@ import { revalidatePath } from "next/cache";
 import { AnalyticsEvent } from "@/lib/analytics-events";
 import { captureServerEvent } from "@/lib/analytics-server";
 import { BASELINE_DAYS } from "@/lib/guided-plan";
+import { ML_SUMMARY_STUB_FILTER, isMlSummaryFeedbackStub } from "./summary-types";
 
 const CORRELATION_MIN_DAYS = BASELINE_DAYS;
 
@@ -34,6 +35,7 @@ export async function generateInsights() {
     .from("mindmap_insight_feedback")
     .select("insight_type, helpful, updated_at")
     .eq("user_id", user.id)
+    .not("insight_type", "like", "ml_%")
     .order("updated_at", { ascending: false })
     .limit(50);
 
@@ -73,10 +75,11 @@ export async function generateInsights() {
     .from("mindmap_insights")
     .select("*")
     .eq("user_id", user.id)
+    .or(ML_SUMMARY_STUB_FILTER)
     .order("computed_at", { ascending: false })
     .limit(10);
 
-  return saved ?? [];
+  return (saved ?? []).filter((row) => !isMlSummaryFeedbackStub(row));
 }
 
 export async function getLatestInsights() {
@@ -88,10 +91,11 @@ export async function getLatestInsights() {
     .from("mindmap_insights")
     .select("*")
     .eq("user_id", user.id)
+    .or(ML_SUMMARY_STUB_FILTER)
     .order("computed_at", { ascending: false })
     .limit(10);
 
-  return data ?? [];
+  return (data ?? []).filter((row) => !isMlSummaryFeedbackStub(row));
 }
 
 /**
@@ -183,13 +187,21 @@ export async function getInsightHistory(insightType: string): Promise<InsightHis
 
   const { data } = await supabase
     .from("mindmap_insights")
-    .select("score, risk_level, computed_at, reasons")
+    .select("score, risk_level, computed_at, reasons, signals")
     .eq("user_id", user.id)
     .eq("insight_type", insightType)
+    .or(ML_SUMMARY_STUB_FILTER)
     .order("computed_at", { ascending: false })
     .limit(30);
 
-  return (data as InsightHistoryPoint[] | null) ?? [];
+  return ((data ?? []) as Array<InsightHistoryPoint & { signals?: unknown }>)
+    .filter((row) => !isMlSummaryFeedbackStub(row))
+    .map(({ score, risk_level, computed_at, reasons }) => ({
+      score,
+      risk_level,
+      computed_at,
+      reasons,
+    }));
 }
 
 /** Thumbs up/down on a generated insight; re-voting updates the row. */
@@ -269,6 +281,9 @@ export async function submitSummaryItemFeedback(
         signals: { item_key: itemKey, source: "ml_summary" },
         summary: itemKey,
         recommendation: null,
+        // Keep stubs from winning home's "latest insight" query (home is out of
+        // this PR's scope; retention owns that surface).
+        computed_at: "1970-01-01T00:00:00.000Z",
       })
       .select("id")
       .single();

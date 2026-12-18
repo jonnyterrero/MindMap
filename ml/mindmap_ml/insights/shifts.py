@@ -117,7 +117,9 @@ def _shift_statement(label: str, direction: str, recent: float, baseline: float)
     )
 
 
-def detect_shifts(daily_user_df: pd.DataFrame) -> list[Shift]:
+def detect_shifts(
+    daily_user_df: pd.DataFrame, *, gate_drops: list[int] | None = None
+) -> list[Shift]:
     """Flag up to 2 robust post-baseline shifts for a single user's daily frame."""
     if daily_user_df is None or daily_user_df.empty:
         return []
@@ -168,6 +170,8 @@ def detect_shifts(daily_user_df: pd.DataFrame) -> list[Shift]:
         stmt = _shift_statement(label, direction, recent_med, base_med)
         gate = check_output(stmt, is_risk_claim=True)
         if not gate.allowed:
+            if gate_drops is not None:
+                gate_drops[0] += 1
             continue
         candidates.append(
             (
@@ -215,7 +219,10 @@ def detect_shifts(daily_user_df: pd.DataFrame) -> list[Shift]:
                                 f"not a diagnosis."
                             )
                             gate = check_output(stmt, is_risk_claim=True)
-                            if gate.allowed:
+                            if not gate.allowed:
+                                if gate_drops is not None:
+                                    gate_drops[0] += 1
+                            elif gate.allowed:
                                 candidates.append(
                                     (
                                         mag,

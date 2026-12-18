@@ -174,7 +174,9 @@ def _citations_for(inp: str, out: str) -> list[str]:
     return list(ev.citations) if ev.is_grounded else []
 
 
-def personal_patterns(daily_user_df: pd.DataFrame) -> list[PersonalPattern]:
+def personal_patterns(
+    daily_user_df: pd.DataFrame, *, gate_drops: list[int] | None = None
+) -> list[PersonalPattern]:
     """Return up to 3 gated personal associations for a single user's daily frame."""
     if daily_user_df is None or daily_user_df.empty:
         return []
@@ -237,6 +239,8 @@ def personal_patterns(daily_user_df: pd.DataFrame) -> list[PersonalPattern]:
         stmt = _statement(inp, out, rho, n, lag)
         gate = check_output(stmt, is_risk_claim=True)
         if not gate.allowed:
+            if gate_drops is not None:
+                gate_drops[0] += 1
             continue  # drop rather than substitute
         passed.append(
             PersonalPattern(

@@ -7,6 +7,7 @@ import type {
   SummaryShift,
 } from "../app/(app)/insights/summary-types";
 import {
+  isMlSummaryFeedbackStub,
   personalPatternItemKey,
   shiftItemKey,
 } from "../app/(app)/insights/summary-types";
@@ -127,6 +128,23 @@ test("payload with personal_patterns and shifts is readable", () => {
   assert.ok(payload.weekly_trend?.statement.includes("not a diagnosis"));
   assert.equal(personalPatternItemKey(pattern), "ml_pp:sleep_minutes:anxiety:1");
   assert.equal(shiftItemKey(shift), "ml_shift:mood_valence:down");
+});
+
+test("feedback stubs are identifiable and must not appear as user-facing insights", () => {
+  assert.equal(
+    isMlSummaryFeedbackStub({
+      insight_type: "custom",
+      signals: { source: "ml_summary", item_key: "ml_pp:sleep_minutes:anxiety:1" },
+    }),
+    true,
+  );
+  assert.equal(
+    isMlSummaryFeedbackStub({
+      insight_type: "migraine_risk",
+      signals: { sleep_minutes: 300 },
+    }),
+    false,
+  );
 });
 
 test("crisis-era payload may include empty personal_patterns and shifts arrays", () => {
