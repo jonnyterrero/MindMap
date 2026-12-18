@@ -1,11 +1,17 @@
 "use server";
 
 import { createClient } from "@/lib/supabase-server";
-import { addCalendarDays } from "@/lib/local-date";
+import { addCalendarDays, calendarDaysBetween } from "@/lib/local-date";
 import { computeConsistency, type ConsistencySummary } from "@/lib/retention/consistency";
 import type { Day7Snapshot } from "@/lib/retention/milestones";
+import {
+  computeWelcomeBack,
+  type WelcomeBackState,
+} from "@/lib/retention/welcome-back";
+import type { SmartReminderSuggestion } from "@/lib/retention/smart-reminder";
 import { userCalendarDate } from "@/lib/user-local-today";
 import { getEmailNotificationsOptIn } from "@/app/(app)/settings/reminder-actions";
+import { getSmartReminderHomePayload } from "@/app/(app)/settings/smart-reminder-data";
 
 export interface HomeInsight {
   insight_type: string | null;
@@ -17,11 +23,17 @@ export interface HomeInsight {
 export interface HomeData {
   todayScore: number | null;
   todayDone: boolean;
+  today: string;
   checkInsCompleted: number;
   consistency: ConsistencySummary;
   day7Snapshot: Day7Snapshot;
   emailOptIn: boolean;
   latestInsight: HomeInsight | null;
+  welcomeBack: WelcomeBackState;
+  /** Calendar days from first check-in to today (for D3/D14/D30). */
+  daysSinceFirst: number | null;
+  smartReminder: SmartReminderSuggestion | null;
+  showSmartReminderOnHome: boolean;
 }
 
 function avg(values: (number | null | undefined)[]): number | null {
@@ -37,6 +49,7 @@ export async function getHomeData(): Promise<HomeData> {
     avgSleepHours: null,
     avgSleepQuality: null,
   };
+  const emptyWelcome = computeWelcomeBack([], "1970-01-01");
 
   const supabase = await createClient();
   const {
@@ -47,42 +60,57 @@ export async function getHomeData(): Promise<HomeData> {
     return {
       todayScore: null,
       todayDone: false,
+      today: "1970-01-01",
       checkInsCompleted: 0,
       consistency: emptyConsistency,
       day7Snapshot: emptySnapshot,
       emailOptIn: false,
       latestInsight: null,
+      welcomeBack: emptyWelcome,
+      daysSinceFirst: null,
+      smartReminder: null,
+      showSmartReminderOnHome: false,
     };
   }
 
   const today = await userCalendarDate(supabase, user.id);
   const weekStart = addCalendarDays(today, -6);
 
-  const [entriesRes, countRes, insightRes, emailOptIn] = await Promise.all([
-    supabase
-      .from("mindmap_entries")
-      .select("entry_date, mindmap_score, sleep_minutes, sleep_quality")
-      .eq("user_id", user.id)
-      .order("entry_date", { ascending: false })
-      .limit(90),
-    supabase
-      .from("mindmap_entries")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id),
-    supabase
-      .from("mindmap_insights")
-      .select("insight_type, risk_level, recommendation, summary")
-      .eq("user_id", user.id)
-      .order("computed_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-    getEmailNotificationsOptIn(),
-  ]);
+  const [entriesRes, countRes, insightRes, emailOptIn, smartPayload] =
+    await Promise.all([
+      supabase
+        .from("mindmap_entries")
+        .select("entry_date, mindmap_score, sleep_minutes, sleep_quality")
+        .eq("user_id", user.id)
+        .order("entry_date", { ascending: false })
+        .limit(90),
+      supabase
+        .from("mindmap_entries")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", user.id),
+      supabase
+        .from("mindmap_insights")
+        .select("insight_type, risk_level, recommendation, summary")
+        .eq("user_id", user.id)
+        .order("computed_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      getEmailNotificationsOptIn(),
+      getSmartReminderHomePayload(),
+    ]);
 
   const entries = entriesRes.data ?? [];
   const todayRow = entries.find((e) => e.entry_date === today);
   const dates = entries.map((e) => e.entry_date as string);
   const consistency = computeConsistency(dates, today);
+  const welcomeBack = computeWelcomeBack(dates, today);
+
+  const firstDate =
+    dates.length > 0
+      ? [...dates].sort()[0]
+      : null;
+  const daysSinceFirst =
+    firstDate != null ? calendarDaysBetween(firstDate, today) : null;
 
   const weekRows = entries.filter((e) => {
     const d = e.entry_date as string;
@@ -109,10 +137,15 @@ export async function getHomeData(): Promise<HomeData> {
   return {
     todayScore: (todayRow?.mindmap_score as number | null) ?? null,
     todayDone: Boolean(todayRow),
+    today,
     checkInsCompleted: countRes.count ?? 0,
     consistency,
     day7Snapshot,
     emailOptIn,
     latestInsight: (insightRes.data as HomeInsight | null) ?? null,
+    welcomeBack,
+    daysSinceFirst,
+    smartReminder: smartPayload.suggestion,
+    showSmartReminderOnHome: smartPayload.showOnHome,
   };
 }

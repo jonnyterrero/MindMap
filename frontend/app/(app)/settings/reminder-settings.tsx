@@ -35,6 +35,8 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { Bell, Pencil, Plus, Trash2, Loader2, Smartphone } from "lucide-react";
+import { SmartReminderSuggestionCard } from "@/components/retention/smart-reminder-suggestion";
+import type { SmartReminderSuggestion } from "@/lib/retention/smart-reminder";
 
 const TYPE_OPTIONS: { value: ReminderType; label: string; defaultTitle: string }[] = [
   { value: "Check-in", label: "Daily check-in", defaultTitle: "Daily check-in" },
@@ -47,7 +49,13 @@ const TYPE_OPTIONS: { value: ReminderType; label: string; defaultTitle: string }
 
 const DAY_LABELS = ["S", "M", "T", "W", "T", "F", "S"]; // index 0 = Sunday → weekday 1
 
-export function ReminderSettings({ reminders: initial }: { reminders: ReminderRow[] }) {
+export function ReminderSettings({
+  reminders: initial,
+  smartReminder = null,
+}: {
+  reminders: ReminderRow[];
+  smartReminder?: SmartReminderSuggestion | null;
+}) {
   const [reminders, setReminders] = useState(initial);
   const [isPending, startTransition] = useTransition();
   const [err, setErr] = useState<string | null>(null);
@@ -298,6 +306,10 @@ export function ReminderSettings({ reminders: initial }: { reminders: ReminderRo
             Notifications are blocked for MindMap. Enable them in your device settings,
             then toggle a reminder to re-sync.
           </p>
+        )}
+
+        {smartReminder && (
+          <SmartReminderSuggestionCard suggestion={smartReminder} variant="settings" />
         )}
 
         {reminders.length === 0 && !formOpen ? (
