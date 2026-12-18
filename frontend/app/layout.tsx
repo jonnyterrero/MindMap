@@ -30,25 +30,28 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   metadataBase: new URL("https://getmindmapplus.app"),
   title: {
-    default: "MindMap - Mental Health Companion",
+    default:
+      "MindMap — Calm 90-Second Daily Check-Ins & Personal Pattern Insights",
     template: "%s | MindMap",
   },
   description:
-    "Private self-tracking for mood, sleep, migraines, and daily patterns. Log check-ins, journal, and reflect on trends — your data stays yours.",
+    "A calm daily check-in under 90 seconds. Spot your own patterns in mood, sleep, energy, and routines. Self-tracking for wellness reflection — not medical advice.",
   manifest: "/manifest.json",
   openGraph: {
     type: "website",
     url: "https://getmindmapplus.app",
     siteName: "MindMap",
-    title: "MindMap - Mental Health Companion",
+    title:
+      "MindMap — Calm 90-Second Daily Check-Ins & Personal Pattern Insights",
     description:
-      "Private self-tracking for mood, sleep, migraines, and daily patterns. Not medical advice — just your own signals, organized.",
+      "Private self-tracking for mood, sleep, energy, and daily patterns. Not medical advice — just your own signals, organized.",
   },
   twitter: {
     card: "summary",
-    title: "MindMap - Mental Health Companion",
+    title:
+      "MindMap — Calm 90-Second Daily Check-Ins & Personal Pattern Insights",
     description:
-      "Private self-tracking for mood, sleep, migraines, and daily patterns.",
+      "A calm daily check-in under 90 seconds. Spot your own patterns — self-tracking, not medical advice.",
   },
 }
 
