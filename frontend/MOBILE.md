@@ -61,15 +61,28 @@ loads the live site. No `npm run build` is required to see web changes on device
 ## Native integrations (wired to existing backend)
 
 ### Push notifications → `device_push_tokens` / `notification_delivery_log`
-The backend already has `device_push_tokens` (platform, provider, token) and
-`notification_delivery_log`. On the client:
-1. Register with `@capacitor/push-notifications`, request permission, get the
-   device token in the `registration` listener.
-2. POST it to a new route/action that upserts into `device_push_tokens`
-   (`provider`: `apns` for iOS, `fcm` for Android).
-3. iOS needs an APNs key in Apple Developer + Push Notifications capability in
-   Xcode; Android needs a Firebase project + `google-services.json`.
-A server worker then sends via APNs/FCM and logs to `notification_delivery_log`.
+
+**Implemented in app code** (needs native shell + owner Firebase/secrets —
+see `docs/REMINDERS.md`):
+
+1. `NotificationsBootstrap` + Settings reminders call
+   `@capacitor/push-notifications` only after OS permission.
+2. Token upsert via server action `upsertDevicePushToken` →
+   `device_push_tokens` (`fcm` on Android, `apns` on iOS from Capacitor).
+   Sets `push_notifications_opt_in` when registration succeeds.
+3. Logout deactivates the user's active tokens.
+4. Local notifications are **skipped** when push opt-in + an active token
+   exist, so local and server reminders do not double-fire.
+5. Notification title/body are always generic (“Time for your check-in”).
+
+**Owner native / Firebase work (Mac):**
+
+1. `pnpm run cap:add:ios` / `cap:add:android` (not committed yet).
+2. Add Firebase `google-services.json` (Android) and
+   `GoogleService-Info.plist` (iOS).
+3. Upload APNs .p8 to Firebase; enable Push Notifications in Xcode.
+4. Set Supabase Edge secret `FCM_SERVICE_ACCOUNT_JSON`; apply migration 034;
+   deploy `send-reminder` (details in `docs/REMINDERS.md`).
 
 ### Health / wearables → `mindmap_entries`
 Use a Capacitor health plugin (e.g. `@capacitor-community/health-connect` for

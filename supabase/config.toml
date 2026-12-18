@@ -1,0 +1,15 @@
+# Supabase CLI config for edge functions.
+# verify_jwt matches production v11: cron entrypoints disable gateway JWT
+# and enforce CRON_SECRET inside the function instead.
+
+[functions.send-reminder]
+verify_jwt = false
+
+[functions.generate-insight]
+verify_jwt = false
+
+[functions.process-export]
+verify_jwt = true
+
+[functions.process-deletion]
+verify_jwt = true
