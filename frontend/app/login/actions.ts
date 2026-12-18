@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient, createServiceClient } from "@/lib/supabase-server";
 import { AnalyticsEvent } from "@/lib/analytics-events";
@@ -11,6 +12,10 @@ import {
   consumeInviteAfterSignup,
 } from "@/lib/invite-gate";
 import { rejectIfPwnedPassword } from "@/lib/pwned-passwords";
+import {
+  checkAndRecordSignupAttempt,
+  clientIpFingerprint,
+} from "@/lib/signup-rate-limit";
 
 async function asRpc(supabase: Awaited<ReturnType<typeof createClient>>) {
   return {
@@ -92,6 +97,25 @@ export async function signUp(formData: FormData) {
   const email = formData.get("email") as string;
   const password = formData.get("password") as string;
   const inviteCode = (formData.get("inviteCode") as string | null) ?? "";
+
+  // M3.2: coarse per-email / per-IP signup abuse guard (before Auth + email send).
+  let fingerprint: string | null = null;
+  try {
+    const h = await headers();
+    fingerprint = clientIpFingerprint(
+      h.get("x-forwarded-for"),
+      h.get("x-real-ip"),
+    );
+  } catch {
+    fingerprint = null;
+  }
+  const rate = checkAndRecordSignupAttempt({
+    email,
+    clientFingerprint: fingerprint,
+  });
+  if (!rate.allowed) {
+    return { error: rate.error };
+  }
 
   const pwnedError = await rejectIfPwnedPassword(password);
   if (pwnedError) return { error: pwnedError };
