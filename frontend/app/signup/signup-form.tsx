@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { signUp, resendConfirmation } from "@/app/login/actions";
-import { Brain, MailCheck } from "lucide-react";
+import { signUp, resendConfirmation } from "@/app/signup/actions";
+import { Brain, MailCheck, Sparkles } from "lucide-react";
 import {
   Card,
   CardContent,
@@ -16,11 +16,26 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  AnalyticsEvent,
+  attributionFlagsFromSnapshot,
+  signupCompletedProps,
+  signupStartedProps,
+} from "@/lib/analytics-events";
+import { captureEvent } from "@/lib/analytics";
+import {
+  attributionFormFields,
+  captureAttribution,
+  readStoredAttribution,
+  rememberReferralCode,
+} from "@/lib/attribution";
 
 export function SignUpForm({
   inviteGateEnabled,
+  referralCode = null,
 }: {
   inviteGateEnabled: boolean;
+  referralCode?: string | null;
 }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
@@ -30,6 +45,30 @@ export function SignUpForm({
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [resendMsg, setResendMsg] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
+  const startedRef = useRef(false);
+
+  const invited = Boolean(referralCode);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    captureAttribution({
+      searchParams: params,
+      documentReferrer: document.referrer,
+    });
+    if (referralCode) rememberReferralCode(referralCode);
+
+    if (!startedRef.current) {
+      startedRef.current = true;
+      const snap = readStoredAttribution();
+      captureEvent(
+        AnalyticsEvent.SignupStarted,
+        signupStartedProps({
+          invited,
+          attribution: attributionFlagsFromSnapshot(snap),
+        }),
+      );
+    }
+  }, [referralCode, invited]);
 
   async function handleSubmit(formData: FormData) {
     setError(null);
@@ -42,6 +81,13 @@ export function SignUpForm({
       return;
     }
 
+    // Re-attach first-touch attribution (hidden inputs may be stale).
+    const snap = readStoredAttribution();
+    const fields = attributionFormFields(snap);
+    for (const [key, value] of Object.entries(fields)) {
+      formData.set(key, value);
+    }
+
     setLoading(true);
     const result = await signUp(formData);
     // With email confirmation on, signUp returns { confirmEmail, email } rather
@@ -50,6 +96,13 @@ export function SignUpForm({
       setError(result.error);
       setLoading(false);
     } else if (result?.confirmEmail) {
+      captureEvent(
+        AnalyticsEvent.SignupCompleted,
+        signupCompletedProps({
+          invited,
+          attribution: attributionFlagsFromSnapshot(snap),
+        }),
+      );
       setSentTo(result.email ?? (formData.get("email") as string));
       setLoading(false);
     }
@@ -131,6 +184,12 @@ export function SignUpForm({
             <span className="mt-2 block text-xs text-muted-foreground">
               MindMap is a self-tracking tool, not medical advice.
             </span>
+            {invited ? (
+              <span className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-xs font-medium text-primary">
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                Invited to the MindMap free beta
+              </span>
+            ) : null}
             {inviteGateEnabled ? (
               <span className="mt-2 block text-xs text-muted-foreground">
                 Private beta may require an invite code. No code?{" "}
