@@ -7,10 +7,11 @@ import { RoutineChecklist } from "./routine-checklist";
 import { MedChecklist } from "./med-checklist";
 import { MedicalDisclaimer } from "@/components/medical-disclaimer";
 import { BASELINE_DAYS, getPlanProgress } from "@/lib/guided-plan";
-import { browserCalendarDate } from "@/lib/local-date";
+import { calendarDate } from "@/lib/local-date";
 import {
   enqueueCheckIn,
   isOfflineOrNetworkFailure,
+  OfflineQueuePersistError,
 } from "@/lib/offline-queue";
 import { calculateMindMapScore } from "@/lib/mindmap-score";
 import { Button } from "@/components/ui/button";
@@ -45,6 +46,8 @@ type Props = {
   meds: MedWithStatus[];
   cards: string[];
   checkInsCompleted: number;
+  /** Profile timezone so queued dates match the day loaded by TodayPage. */
+  timeZone: string;
 };
 
 const HOURS_OPTIONS = [
@@ -146,7 +149,14 @@ function Question({ label, children }: { label: string; children: React.ReactNod
   );
 }
 
-export function GuidedCheckin({ initialEntry, routines, meds, cards, checkInsCompleted }: Props) {
+export function GuidedCheckin({
+  initialEntry,
+  routines,
+  meds,
+  cards,
+  checkInsCompleted,
+  timeZone,
+}: Props) {
   const d = initialEntry;
   const has = (c: string) => cards.includes(c);
 
@@ -219,9 +229,18 @@ export function GuidedCheckin({ initialEntry, routines, meds, cards, checkInsCom
       notes: has("journal") ? reflection.trim() || null : ((d?.notes as string) ?? null),
     };
 
-    const entryDate = browserCalendarDate();
+    const entryDate = calendarDate(timeZone);
     const finishOffline = () => {
-      enqueueCheckIn(payload, entryDate);
+      try {
+        enqueueCheckIn(payload, entryDate);
+      } catch (err) {
+        setError(
+          err instanceof OfflineQueuePersistError
+            ? "Could not save this check-in on this device. Your answers are still on screen — try again when storage is available."
+            : "Could not save this check-in on this device.",
+        );
+        return;
+      }
       setQueuedOffline(true);
       const localScore = calculateMindMapScore(payload, {
         routineLogged: false,
@@ -241,7 +260,8 @@ export function GuidedCheckin({ initialEntry, routines, meds, cards, checkInsCom
 
     startTransition(async () => {
       try {
-        const res = await saveCheckIn(payload, entryDate);
+        // Online path: let the server resolve "today" from the profile timezone.
+        const res = await saveCheckIn(payload);
         if (res?.error) {
           if (isOfflineOrNetworkFailure(res.error)) {
             finishOffline();
@@ -497,7 +517,9 @@ export function GuidedCheckin({ initialEntry, routines, meds, cards, checkInsCom
         </Card>
       )}
 
-      {has("medication") && meds.length > 0 && <MedChecklist meds={meds} />}
+      {has("medication") && meds.length > 0 && (
+        <MedChecklist meds={meds} timeZone={timeZone} />
+      )}
       {has("routines") && routines.length > 0 && <RoutineChecklist routines={routines} />}
 
       {has("journal") && (

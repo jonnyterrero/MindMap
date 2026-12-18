@@ -138,9 +138,24 @@ export function JournalList({
     setEntries((prev) => [optimistic, ...prev]);
     resetForm();
 
+    const enqueueOrExplain = () => {
+      try {
+        enqueueJournalEntry(payload);
+        return true;
+      } catch (err) {
+        setEntries((prev) => prev.filter((e) => e.id !== optimistic.id));
+        setContent(payload.content);
+        setTitle(payload.title ?? "");
+        setMoodTags(payload.mood_tags);
+        setIsPrivate(payload.is_private);
+        setShowNew(true);
+        return false;
+      }
+    };
+
     // Offline-first: queue locally and sync on reconnect.
     if (typeof navigator !== "undefined" && !navigator.onLine) {
-      enqueueJournalEntry(payload);
+      enqueueOrExplain();
       return;
     }
 
@@ -152,7 +167,7 @@ export function JournalList({
         }
       } catch (err) {
         if (isOfflineOrNetworkFailure(err)) {
-          enqueueJournalEntry(payload);
+          enqueueOrExplain();
         }
       }
     });

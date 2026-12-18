@@ -8,10 +8,11 @@ import {
   getQueuedEntries,
   isOfflineOrNetworkFailure,
   markQueuedAttempt,
+  OfflineQueuePersistError,
   queueCount,
   removeQueued,
+  resetQueuedAttempts,
   shouldRetryQueuedItem,
-  OFFLINE_QUEUE_MAX_ATTEMPTS,
 } from "../lib/offline-queue";
 import { flushOfflineQueue } from "../lib/offline-flush";
 import type { CheckInQueuePayload } from "../lib/offline-queue";
@@ -202,13 +203,77 @@ test("removeQueued and markQueuedAttempt update individual items", () => {
   assert.equal(queueCount(), 1);
 });
 
-test("shouldRetryQueuedItem respects max attempts", () => {
+test("queued items remain flushable after many failed attempts", async () => {
   const item = enqueueCheckIn(emptyCheckIn(), "2026-03-18");
-  for (let i = 0; i < OFFLINE_QUEUE_MAX_ATTEMPTS; i++) {
+  for (let i = 0; i < 8; i++) {
     markQueuedAttempt(item.localId, "fail");
   }
   const stuck = getQueuedEntries()[0];
-  assert.equal(shouldRetryQueuedItem(stuck), false);
+  assert.equal(shouldRetryQueuedItem(stuck), true);
+
+  const result = await flushOfflineQueue({
+    syncJournal: async () => ({ synced: 0 }),
+    syncCheckIn: async () => ({ success: true }),
+    syncMedLog: async () => ({ success: true }),
+  });
+  assert.equal(result.synced, 1);
+  assert.equal(queueCount(), 0);
+});
+
+test("resetQueuedAttempts clears failure counters", () => {
+  const item = enqueueCheckIn(emptyCheckIn(), "2026-03-18");
+  markQueuedAttempt(item.localId, "fail");
+  resetQueuedAttempts();
+  const after = getQueuedEntries()[0];
+  assert.equal(after.attempts, 0);
+  assert.equal(after.lastError, null);
+});
+
+test("enqueue throws when localStorage cannot persist", () => {
+  const original = window.localStorage.setItem.bind(window.localStorage);
+  window.localStorage.setItem = () => {
+    throw new Error("QuotaExceededError");
+  };
+  assert.throws(
+    () => enqueueCheckIn(emptyCheckIn(), "2026-03-18"),
+    (err: unknown) => err instanceof OfflineQueuePersistError,
+  );
+  window.localStorage.setItem = original;
+  assert.equal(queueCount(), 0);
+});
+
+test("overlapping flushes share one in-flight run", async () => {
+  enqueueJournalEntry({
+    entry_date: "2026-03-18",
+    title: null,
+    content: "hello",
+    mood_tags: [],
+    is_private: true,
+  });
+
+  let journalCalls = 0;
+  let release: (() => void) | undefined;
+  const started = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const adapters = {
+    syncJournal: async (payloads: { content: string }[]) => {
+      journalCalls += 1;
+      await started;
+      return { synced: payloads.length };
+    },
+    syncCheckIn: async () => ({ success: true as const }),
+    syncMedLog: async () => ({ success: true as const }),
+  };
+
+  const first = flushOfflineQueue(adapters);
+  const second = flushOfflineQueue(adapters);
+  release?.();
+  const [a, b] = await Promise.all([first, second]);
+  assert.equal(journalCalls, 1);
+  assert.equal(a.synced, 1);
+  assert.equal(b.synced, 1);
+  assert.equal(queueCount(), 0);
 });
 
 test("isOfflineOrNetworkFailure detects common network errors", () => {

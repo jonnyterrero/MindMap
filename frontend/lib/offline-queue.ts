@@ -17,7 +17,14 @@
  */
 
 const KEY = "mindmap_offline_queue_v1";
-const MAX_ATTEMPTS = 8;
+
+/** Thrown when localStorage cannot persist the queue (quota / private mode). */
+export class OfflineQueuePersistError extends Error {
+  constructor(message = "Could not save this item on this device") {
+    super(message);
+    this.name = "OfflineQueuePersistError";
+  }
+}
 
 export type OfflineQueueKind = "journal" | "checkin" | "med_log";
 
@@ -181,7 +188,18 @@ function write(items: QueuedItem[]) {
   try {
     window.localStorage.setItem(KEY, JSON.stringify(items));
   } catch {
-    // Quota / private mode — fail soft; callers already gave the user feedback.
+    throw new OfflineQueuePersistError();
+  }
+  // Confirm the write actually landed (some private-mode shims swallow errors).
+  try {
+    const stored = window.localStorage.getItem(KEY);
+    const parsed: unknown = JSON.parse(stored ?? "null");
+    if (!Array.isArray(parsed) || parsed.length !== items.length) {
+      throw new OfflineQueuePersistError();
+    }
+  } catch (err) {
+    if (err instanceof OfflineQueuePersistError) throw err;
+    throw new OfflineQueuePersistError();
   }
 }
 
@@ -213,6 +231,10 @@ function upsertByClientKey(item: QueuedItem): QueuedItem {
   return item;
 }
 
+function storedHas(localId: string): boolean {
+  return read().some((i) => i.localId === localId);
+}
+
 export function enqueueJournalEntry(payload: JournalQueuePayload): QueuedJournalEntry {
   const localId = newLocalId();
   const item: QueuedJournalEntry = {
@@ -225,6 +247,7 @@ export function enqueueJournalEntry(payload: JournalQueuePayload): QueuedJournal
     lastError: null,
   };
   write([...read(), item]);
+  if (!storedHas(item.localId)) throw new OfflineQueuePersistError();
   return item;
 }
 
@@ -242,7 +265,9 @@ export function enqueueCheckIn(
     attempts: 0,
     lastError: null,
   };
-  return upsertByClientKey(item) as QueuedCheckIn;
+  const stored = upsertByClientKey(item) as QueuedCheckIn;
+  if (!storedHas(stored.localId)) throw new OfflineQueuePersistError();
+  return stored;
 }
 
 export function enqueueMedLog(payload: MedLogPayload): QueuedMedLog {
@@ -255,7 +280,9 @@ export function enqueueMedLog(payload: MedLogPayload): QueuedMedLog {
     attempts: 0,
     lastError: null,
   };
-  return upsertByClientKey(item) as QueuedMedLog;
+  const stored = upsertByClientKey(item) as QueuedMedLog;
+  if (!storedHas(stored.localId)) throw new OfflineQueuePersistError();
+  return stored;
 }
 
 export function getQueuedEntries(): QueuedItem[] {
@@ -302,11 +329,24 @@ export function clearOfflineQueue(): void {
   }
 }
 
-export function shouldRetryQueuedItem(item: QueuedItem): boolean {
-  return (item.attempts ?? 0) < MAX_ATTEMPTS;
+/**
+ * Queued items stay recoverable after any number of failures. Attempts are
+ * recorded for diagnostics; flush still retries so a later reconnect can sync.
+ */
+export function shouldRetryQueuedItem(_item: QueuedItem): boolean {
+  return true;
 }
 
-export { MAX_ATTEMPTS as OFFLINE_QUEUE_MAX_ATTEMPTS };
+/** Reset attempt counters so a recovered network / explicit retry can flush. */
+export function resetQueuedAttempts() {
+  write(
+    read().map((i) => ({
+      ...i,
+      attempts: 0,
+      lastError: null,
+    })),
+  );
+}
 
 /** True when the browser reports offline or the error looks like a network drop. */
 export function isOfflineOrNetworkFailure(error?: unknown): boolean {

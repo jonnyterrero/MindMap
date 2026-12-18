@@ -2,10 +2,11 @@
 
 import { useState, useTransition } from "react";
 import { logMedAdherence } from "@/app/(app)/medications/actions";
-import { browserCalendarDate } from "@/lib/local-date";
+import { calendarDate } from "@/lib/local-date";
 import {
   enqueueMedLog,
   isOfflineOrNetworkFailure,
+  OfflineQueuePersistError,
 } from "@/lib/offline-queue";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -27,30 +28,54 @@ type MedWithStatus = {
   was_skipped: boolean;
 };
 
-export function MedChecklist({ meds: initialMeds }: { meds: MedWithStatus[] }) {
+export function MedChecklist({
+  meds: initialMeds,
+  timeZone,
+}: {
+  meds: MedWithStatus[];
+  timeZone: string;
+}) {
   const [isPending, startTransition] = useTransition();
   const [meds, setMeds] = useState(initialMeds);
   const [queuedHint, setQueuedHint] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const takenCount = meds.filter((m) => m.was_taken).length;
 
   function handleToggle(scheduleId: string, currentlyTaken: boolean) {
     const nextTaken = !currentlyTaken;
+    setError(null);
     setMeds((prev) =>
       prev.map((m) =>
         m.id === scheduleId ? { ...m, was_taken: nextTaken } : m,
       ),
     );
 
-    const entryDate = browserCalendarDate();
+    const entryDate = calendarDate(timeZone);
+    const revert = () => {
+      setMeds((prev) =>
+        prev.map((m) =>
+          m.id === scheduleId ? { ...m, was_taken: currentlyTaken } : m,
+        ),
+      );
+    };
     const enqueue = () => {
-      enqueueMedLog({
-        scheduleId,
-        wasTaken: nextTaken,
-        wasSkipped: false,
-        entryDate,
-      });
-      setQueuedHint(true);
+      try {
+        enqueueMedLog({
+          scheduleId,
+          wasTaken: nextTaken,
+          wasSkipped: false,
+          entryDate,
+        });
+        setQueuedHint(true);
+      } catch (err) {
+        revert();
+        setError(
+          err instanceof OfflineQueuePersistError
+            ? "Could not save this medication log on this device."
+            : "Could not save this medication log on this device.",
+        );
+      }
     };
 
     if (typeof navigator !== "undefined" && !navigator.onLine) {
@@ -60,29 +85,21 @@ export function MedChecklist({ meds: initialMeds }: { meds: MedWithStatus[] }) {
 
     startTransition(async () => {
       try {
-        const res = await logMedAdherence(scheduleId, nextTaken, false, entryDate);
+        // Online path: server resolves "today" from the profile timezone.
+        const res = await logMedAdherence(scheduleId, nextTaken, false);
         if (res && "error" in res && res.error) {
           if (isOfflineOrNetworkFailure(res.error)) {
             enqueue();
             return;
           }
-          // Revert optimistic toggle on hard failure.
-          setMeds((prev) =>
-            prev.map((m) =>
-              m.id === scheduleId ? { ...m, was_taken: currentlyTaken } : m,
-            ),
-          );
+          revert();
         }
       } catch (err) {
         if (isOfflineOrNetworkFailure(err)) {
           enqueue();
           return;
         }
-        setMeds((prev) =>
-          prev.map((m) =>
-            m.id === scheduleId ? { ...m, was_taken: currentlyTaken } : m,
-          ),
-        );
+        revert();
       }
     });
   }
@@ -99,6 +116,11 @@ export function MedChecklist({ meds: initialMeds }: { meds: MedWithStatus[] }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
+        {error && (
+          <p className="text-sm text-destructive" role="alert">
+            {error}
+          </p>
+        )}
         {meds.map((med) => (
           <div key={med.id} className="flex items-center gap-3">
             <Checkbox

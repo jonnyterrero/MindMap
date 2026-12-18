@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { queueCount } from "@/lib/offline-queue";
+import { queueCount, resetQueuedAttempts } from "@/lib/offline-queue";
 import { flushOfflineQueue } from "@/lib/offline-flush";
 import { syncQueuedEntries } from "@/app/(app)/journal/sync-actions";
 import { saveCheckIn } from "@/app/(app)/today/actions";
@@ -58,10 +58,16 @@ export function useOfflineSync() {
   useEffect(() => {
     const onOnline = () => {
       setIsOnline(true);
+      try {
+        resetQueuedAttempts();
+      } catch {
+        // Persistence errors must not block a flush attempt.
+      }
       void syncNow();
     };
     const onOffline = () => setIsOnline(false);
     const onFocus = () => {
+      if (document.visibilityState === "hidden") return;
       refresh();
       if (navigator.onLine) void syncNow();
     };

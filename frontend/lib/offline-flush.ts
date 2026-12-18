@@ -2,12 +2,13 @@
  * Flush helpers for the web offline queue.
  * Processes items in FIFO order, removes only successful ones, and bumps
  * attempt counters on transient failures so partial flushes stay resilient.
+ * Concurrent callers share a single in-flight flush so focus + visibility
+ * events cannot double-insert journal rows.
  */
 import {
   getQueuedEntries,
   markQueuedAttempt,
   removeQueued,
-  shouldRetryQueuedItem,
   type QueuedItem,
   type MedLogPayload,
   type JournalQueuePayload,
@@ -33,17 +34,12 @@ export type FlushResult = {
   remaining: number;
 };
 
-/**
- * Flush the current queue using the provided adapters.
- * Journal items in a contiguous run are batched; check-ins and med logs sync
- * one at a time so a single failure does not block later unrelated kinds.
- */
-export async function flushOfflineQueue(
-  adapters: FlushAdapters,
-): Promise<FlushResult> {
-  const items = getQueuedEntries().filter(shouldRetryQueuedItem);
+let inFlight: Promise<FlushResult> | null = null;
+
+async function runFlush(adapters: FlushAdapters): Promise<FlushResult> {
+  const items = getQueuedEntries();
   if (items.length === 0) {
-    return { synced: 0, failed: 0, remaining: getQueuedEntries().length };
+    return { synced: 0, failed: 0, remaining: 0 };
   }
 
   let synced = 0;
@@ -104,4 +100,20 @@ export async function flushOfflineQueue(
   }
 
   return { synced, failed, remaining: getQueuedEntries().length };
+}
+
+/**
+ * Flush the current queue using the provided adapters.
+ * Journal items in a contiguous run are batched; check-ins and med logs sync
+ * one at a time so a single failure does not block later unrelated kinds.
+ * Overlapping calls wait on the same in-flight promise.
+ */
+export async function flushOfflineQueue(
+  adapters: FlushAdapters,
+): Promise<FlushResult> {
+  if (inFlight) return inFlight;
+  inFlight = runFlush(adapters).finally(() => {
+    inFlight = null;
+  });
+  return inFlight;
 }
