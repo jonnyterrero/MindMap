@@ -5,7 +5,12 @@ import type {
   ClinicianSummaryRow,
   SummaryPersonalPattern,
   SummaryShift,
-} from "../app/(app)/insights/summary-actions";
+} from "../app/(app)/insights/summary-types";
+import {
+  isMlSummaryFeedbackStub,
+  personalPatternItemKey,
+  shiftItemKey,
+} from "../app/(app)/insights/summary-types";
 
 /**
  * Parser/compat helpers mirroring how ClinicianSummarySection reads optional
@@ -65,9 +70,11 @@ test("legacy payload without personal_patterns/shifts renders as empty lists", (
   const raw = JSON.parse(JSON.stringify(row.payload)) as ClinicianSummaryPayload;
   delete (raw as { personal_patterns?: unknown }).personal_patterns;
   delete (raw as { shifts?: unknown }).shifts;
+  delete (raw as { weekly_trend?: unknown }).weekly_trend;
   assert.deepEqual(personalPatterns(raw), []);
   assert.deepEqual(shifts(raw), []);
   assert.equal(raw.detected_patterns.length, 0);
+  assert.equal(raw.weekly_trend, undefined);
 });
 
 test("payload with personal_patterns and shifts is readable", () => {
@@ -94,11 +101,50 @@ test("payload with personal_patterns and shifts is readable", () => {
   const payload = basePayload({
     personal_patterns: [pattern],
     shifts: [shift],
+    weekly_trend: {
+      window_days: 7,
+      recent_start: "2025-01-14",
+      recent_end: "2025-01-20",
+      prior_start: "2025-01-07",
+      prior_end: "2025-01-13",
+      dimensions: [
+        {
+          metric: "anxiety",
+          label: "anxiety",
+          recent_mean: 6,
+          prior_mean: 4,
+          direction: "higher",
+          delta: 2,
+        },
+      ],
+      statement:
+        "Over the latest 7 days, your anxiety tended to be higher (6.0 vs 4.0) compared with the prior 7 days. This is a descriptive pattern in your own check-ins, not a diagnosis.",
+    },
   });
   assert.equal(personalPatterns(payload).length, 1);
   assert.equal(shifts(payload).length, 1);
   assert.equal(personalPatterns(payload)[0].kind, "association");
   assert.equal(shifts(payload)[0].metric, "mood_valence");
+  assert.ok(payload.weekly_trend?.statement.includes("not a diagnosis"));
+  assert.equal(personalPatternItemKey(pattern), "ml_pp:sleep_minutes:anxiety:1");
+  assert.equal(shiftItemKey(shift), "ml_shift:mood_valence:down");
+});
+
+test("feedback stubs are identifiable and must not appear as user-facing insights", () => {
+  assert.equal(
+    isMlSummaryFeedbackStub({
+      insight_type: "custom",
+      signals: { source: "ml_summary", item_key: "ml_pp:sleep_minutes:anxiety:1" },
+    }),
+    true,
+  );
+  assert.equal(
+    isMlSummaryFeedbackStub({
+      insight_type: "migraine_risk",
+      signals: { sleep_minutes: 300 },
+    }),
+    false,
+  );
 });
 
 test("crisis-era payload may include empty personal_patterns and shifts arrays", () => {
@@ -111,6 +157,7 @@ test("crisis-era payload may include empty personal_patterns and shifts arrays",
     },
     personal_patterns: [],
     shifts: [],
+    weekly_trend: null,
   });
   assert.deepEqual(personalPatterns(payload), []);
   assert.deepEqual(shifts(payload), []);
