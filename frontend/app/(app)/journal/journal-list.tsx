@@ -216,23 +216,25 @@ export function JournalList({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-testid="journal-list">
       {!showNew ? (
         <div className="flex gap-2">
-          <Button onClick={() => setShowNew(true)}>
+          <Button data-testid="journal-new-entry" onClick={() => setShowNew(true)}>
             <Plus className="h-4 w-4" /> New Entry
           </Button>
           <VoiceRecorder />
         </div>
       ) : (
-        <Card className="glass-card">
+        <Card className="glass-card" data-testid="journal-new-form">
           <CardHeader>
             <CardTitle className="text-base">New Journal Entry</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
-              <Label>Title (optional)</Label>
+              <Label htmlFor="journal-title">Title (optional)</Label>
               <Input
+                id="journal-title"
+                data-testid="journal-title"
                 placeholder="What's on your mind?"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
@@ -240,8 +242,10 @@ export function JournalList({
             </div>
 
             <div className="space-y-2">
-              <Label>Content</Label>
+              <Label htmlFor="journal-content">Content</Label>
               <Textarea
+                id="journal-content"
+                data-testid="journal-content"
                 placeholder="Write freely..."
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
@@ -282,7 +286,11 @@ export function JournalList({
             </div>
 
             <div className="flex gap-2">
-              <Button onClick={handleCreate} disabled={isPending || !content.trim()}>
+              <Button
+                data-testid="journal-save"
+                onClick={handleCreate}
+                disabled={isPending || !content.trim()}
+              >
                 {isPending ? <Loader2 className="animate-spin" /> : <Plus className="h-4 w-4" />}
                 Save
               </Button>
@@ -305,7 +313,12 @@ export function JournalList({
             const isEditing = editingId === entryId;
             const isTemp = entryId.startsWith("temp-");
             return (
-            <Card key={entryId} className="glass-card">
+            <Card
+              key={entryId}
+              className="glass-card"
+              data-testid="journal-entry"
+              data-journal-title={(entry.title as string) || "Untitled"}
+            >
               <CardHeader className="pb-2">
                 <div className="flex items-start justify-between">
                   <div className="flex-1 min-w-0">

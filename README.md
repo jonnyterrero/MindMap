@@ -83,7 +83,7 @@ Open `http://localhost:3000`.
 ```bash
 pnpm build && pnpm start   # production locally
 pnpm lint
-pnpm exec playwright test  # e2e (when configured)
+pnpm test:e2e              # Playwright (see frontend/e2e/README.md)
 ```
 
 ### ML package

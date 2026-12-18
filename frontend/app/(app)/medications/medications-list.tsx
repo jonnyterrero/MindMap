@@ -149,29 +149,33 @@ export function MedicationsList({ schedules: initialSchedules }: { schedules: Sc
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-testid="medications-list">
       {!showAdd ? (
-        <Button onClick={() => setShowAdd(true)}>
+        <Button data-testid="medication-add" onClick={() => setShowAdd(true)}>
           <Plus className="h-4 w-4" /> Add Medication
         </Button>
       ) : (
-        <Card className="glass-card">
+        <Card className="glass-card" data-testid="medication-add-form">
           <CardHeader>
             <CardTitle className="text-base">New Medication</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Name</Label>
+                <Label htmlFor="medication-name">Name</Label>
                 <Input
+                  id="medication-name"
+                  data-testid="medication-name"
                   placeholder="e.g. Sertraline"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                 />
               </div>
               <div className="space-y-2">
-                <Label>Dosage</Label>
+                <Label htmlFor="medication-dosage">Dosage</Label>
                 <Input
+                  id="medication-dosage"
+                  data-testid="medication-dosage"
                   placeholder="e.g. 50mg"
                   value={dosage}
                   onChange={(e) => setDosage(e.target.value)}
@@ -215,7 +219,11 @@ export function MedicationsList({ schedules: initialSchedules }: { schedules: Sc
             </div>
 
             <div className="flex gap-2">
-              <Button onClick={handleCreate} disabled={isPending || !name.trim()}>
+              <Button
+                data-testid="medication-save"
+                onClick={handleCreate}
+                disabled={isPending || !name.trim()}
+              >
                 {isPending ? <Loader2 className="animate-spin" /> : <Plus className="h-4 w-4" />}
                 Add
               </Button>
@@ -238,7 +246,12 @@ export function MedicationsList({ schedules: initialSchedules }: { schedules: Sc
             const isEditing = editingId === medId;
             const isTemp = medId.startsWith("temp-");
             return (
-            <Card key={medId} className="glass-card">
+            <Card
+              key={medId}
+              className="glass-card"
+              data-testid="medication-row"
+              data-medication-name={med.name as string}
+            >
               {isEditing ? (
                 <CardContent className="space-y-4 py-4 px-4">
                   <div className="grid grid-cols-2 gap-4">
