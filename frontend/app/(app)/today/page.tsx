@@ -3,8 +3,11 @@ import {
   getActiveRoutinesWithStatus,
   getCheckinConfig,
   getCheckInCount,
+  getRecentEntryDatesForConsistency,
+  getWeekSleepSnapshot,
 } from "./actions";
 import { getTodayAdherence } from "@/app/(app)/medications/actions";
+import { getEmailNotificationsOptIn } from "@/app/(app)/settings/reminder-actions";
 import { GuidedCheckin } from "./guided-checkin";
 import { createClient } from "@/lib/supabase-server";
 import { DEFAULT_TIMEZONE, formatCalendarHeading } from "@/lib/local-date";
@@ -18,12 +21,24 @@ export default async function TodayPage() {
   const timeZone = user ? await userTimeZone(supabase, user.id) : DEFAULT_TIMEZONE;
   const heading = formatCalendarHeading(timeZone);
 
-  const [entry, routines, meds, config, checkInsCompleted] = await Promise.all([
+  const [
+    entry,
+    routines,
+    meds,
+    config,
+    checkInsCompleted,
+    recentEntryDates,
+    emailOptIn,
+    day7Snapshot,
+  ] = await Promise.all([
     getTodayEntry(),
     getActiveRoutinesWithStatus(),
     getTodayAdherence(),
     getCheckinConfig(),
     getCheckInCount(),
+    getRecentEntryDatesForConsistency(),
+    getEmailNotificationsOptIn(),
+    getWeekSleepSnapshot(),
   ]);
 
   return (
@@ -41,6 +56,9 @@ export default async function TodayPage() {
         meds={meds}
         cards={config.cards}
         checkInsCompleted={checkInsCompleted}
+        recentEntryDates={recentEntryDates}
+        emailOptIn={emailOptIn}
+        day7Snapshot={day7Snapshot}
         timeZone={timeZone}
       />
     </div>

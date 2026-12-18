@@ -6,8 +6,16 @@ import { saveCheckIn, type EntryPayload } from "./actions";
 import { RoutineChecklist } from "./routine-checklist";
 import { MedChecklist } from "./med-checklist";
 import { MedicalDisclaimer } from "@/components/medical-disclaimer";
+import { MilestonePath } from "@/components/retention/milestone-path";
 import { BASELINE_DAYS, getPlanProgress } from "@/lib/guided-plan";
 import { calendarDate } from "@/lib/local-date";
+import { computeConsistency } from "@/lib/retention/consistency";
+import {
+  checkInCardLabel,
+  getMilestonePathState,
+  milestoneContent,
+  type Day7Snapshot,
+} from "@/lib/retention/milestones";
 import {
   enqueueCheckIn,
   isOfflineOrNetworkFailure,
@@ -46,6 +54,10 @@ type Props = {
   meds: MedWithStatus[];
   cards: string[];
   checkInsCompleted: number;
+  /** Recent entry dates (YYYY-MM-DD) for the gentle 7-day consistency line. */
+  recentEntryDates: string[];
+  emailOptIn: boolean;
+  day7Snapshot: Day7Snapshot;
   /** Profile timezone so queued dates match the day loaded by TodayPage. */
   timeZone: string;
 };
@@ -155,6 +167,9 @@ export function GuidedCheckin({
   meds,
   cards,
   checkInsCompleted,
+  recentEntryDates,
+  emailOptIn,
+  day7Snapshot,
   timeZone,
 }: Props) {
   const d = initialEntry;
@@ -286,7 +301,36 @@ export function GuidedCheckin({
   // ---- Completion screen ----
   if (result) {
     const progress = getPlanProgress(result.completed);
-    const inBaseline = !progress.isBaselineUnlocked;
+    const path = getMilestonePathState(result.completed);
+    const today = calendarDate(timeZone);
+    const datesForConsistency = Array.from(
+      new Set([...recentEntryDates, today]),
+    );
+    const consistency = computeConsistency(datesForConsistency, today);
+    const cardNames = cards.map(checkInCardLabel);
+    const justReached = path.justReached;
+    const payoffSnapshot: Day7Snapshot =
+      justReached === 7
+        ? {
+            checkInsThisWeek: Math.max(
+              day7Snapshot.checkInsThisWeek,
+              // Include today once the check-in is complete.
+              day7Snapshot.checkInsThisWeek + (initialEntry ? 0 : 1),
+            ),
+            avgSleepHours:
+              sleepHours ?? day7Snapshot.avgSleepHours,
+            avgSleepQuality:
+              sleepQuality ?? day7Snapshot.avgSleepQuality,
+          }
+        : day7Snapshot;
+    const reachedContent =
+      justReached != null
+        ? milestoneContent(
+            justReached,
+            justReached === 7 ? payoffSnapshot : null,
+          )
+        : null;
+
     return (
       <Card data-testid="checkin-complete">
         <CardHeader className="text-center">
@@ -307,23 +351,59 @@ export function GuidedCheckin({
               Saved on this device — we&apos;ll sync automatically when you&apos;re back online.
             </p>
           )}
-          <div className="flex items-center justify-center gap-8">
-            <div className="text-center">
-              <p className="text-4xl font-bold text-primary">{result.score}</p>
-              <p className="text-xs text-muted-foreground">MindMap Score</p>
-            </div>
-            <div className="text-center">
-              <p className="text-4xl font-bold">
-                {inBaseline ? result.completed : progress.displayDay}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {inBaseline
-                  ? `Day of ${BASELINE_DAYS} · Baseline`
-                  : `Day of ${progress.phaseTotalDays} · ${progress.phaseLabel}`}
-              </p>
-            </div>
+
+          {/* Instant payoff: milestone if reached, else cards + 7-day line.
+              Offline: milestone text only. */}
+          <div
+            className="space-y-2 rounded-md border border-primary/20 bg-primary/5 px-3 py-3 text-center"
+            data-testid="checkin-payoff"
+          >
+            {queuedOffline ? (
+              reachedContent ? (
+                <>
+                  <p className="text-sm font-medium">{reachedContent.title}</p>
+                  <p className="text-xs text-muted-foreground">{reachedContent.body}</p>
+                </>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Check-in saved on this device.
+                </p>
+              )
+            ) : reachedContent ? (
+              <>
+                <p className="text-sm font-medium">{reachedContent.title}</p>
+                <p className="text-xs text-muted-foreground">{reachedContent.body}</p>
+              </>
+            ) : (
+              <>
+                <p className="text-sm font-medium">
+                  Today: {cardNames.join(", ") || "Check-in"}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {consistency.countLine}
+                </p>
+              </>
+            )}
           </div>
-          {inBaseline ? (
+
+          {!queuedOffline && (
+            <MilestonePath
+              checkInsCompleted={result.completed}
+              day7Snapshot={payoffSnapshot}
+              showEmailOptIn={result.completed === 1}
+              emailOptIn={emailOptIn}
+              compact
+            />
+          )}
+
+          <div className="text-center">
+            <p className="text-2xl font-semibold text-muted-foreground">
+              {result.score}
+            </p>
+            <p className="text-xs text-muted-foreground">MindMap Score</p>
+          </div>
+
+          {!progress.isBaselineUnlocked && (
             <div className="space-y-2">
               <Progress
                 value={(result.completed / BASELINE_DAYS) * 100}
@@ -335,9 +415,10 @@ export function GuidedCheckin({
                 {progress.baselineRemaining === 1 ? "day" : "days"} to unlock your Baseline Report.
               </p>
             </div>
-          ) : (
+          )}
+          {progress.isBaselineUnlocked && justReached === 10 && (
             <p className="text-center text-sm font-medium text-primary">
-              Your 10-day baseline is complete — your Baseline Report is ready.
+              Your Baseline Report is ready.
             </p>
           )}
           <MedicalDisclaimer variant="compact" className="text-center" />
@@ -351,7 +432,7 @@ export function GuidedCheckin({
           </div>
           {progress.isBaselineUnlocked && (
             <Button variant="secondary" className="w-full" asChild>
-              <Link href="/baseline">View Baseline Report</Link>
+              <Link href="/baseline">Open Baseline Report</Link>
             </Button>
           )}
         </CardContent>

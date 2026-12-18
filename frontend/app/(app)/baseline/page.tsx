@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getBaselineData } from "./actions";
 import { MedicalDisclaimer } from "@/components/medical-disclaimer";
+import { MilestonePath } from "@/components/retention/milestone-path";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -58,6 +59,7 @@ export default async function BaselinePage() {
                 ? `0 of ${BASELINE_DAYS} check-ins complete.`
                 : `${data.remaining} more ${data.remaining === 1 ? "day" : "days"} to go.`}
             </p>
+            <MilestonePath checkInsCompleted={done} />
             <Button asChild className="w-full">
               <Link href="/today">{done === 0 ? "Start Day 1 check-in" : "Do today's check-in"}</Link>
             </Button>

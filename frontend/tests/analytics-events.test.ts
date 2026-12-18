@@ -6,6 +6,9 @@ import {
   baselineCompletedProps,
   checkinRetentionProps,
   checkinSavedProps,
+  emailOptInChangedProps,
+  milestoneReachedProps,
+  retentionEmailSentProps,
 } from "../lib/analytics-events";
 
 test("beta funnel event names are stable and PHI-free strings", () => {
@@ -14,6 +17,9 @@ test("beta funnel event names are stable and PHI-free strings", () => {
   assert.equal(AnalyticsEvent.CheckinRetainedD1, "checkin_retained_d1");
   assert.equal(AnalyticsEvent.CheckinRetainedD7, "checkin_retained_d7");
   assert.equal(AnalyticsEvent.BaselineCompleted, "baseline_completed");
+  assert.equal(AnalyticsEvent.MilestoneReached, "milestone_reached");
+  assert.equal(AnalyticsEvent.EmailOptInChanged, "email_opt_in_changed");
+  assert.equal(AnalyticsEvent.RetentionEmailSent, "retention_email_sent");
 });
 
 test("activation / retention / baseline helpers attach no free-text props", () => {
@@ -21,6 +27,11 @@ test("activation / retention / baseline helpers attach no free-text props", () =
   assert.deepEqual(checkinRetentionProps(1), {});
   assert.deepEqual(checkinRetentionProps(7), {});
   assert.deepEqual(baselineCompletedProps(), {});
+  assert.deepEqual(milestoneReachedProps(7), { day: 7 });
+  assert.deepEqual(emailOptInChangedProps(true), { enabled: true });
+  assert.deepEqual(retentionEmailSentProps("lapse_nudge"), {
+    kind: "lapse_nudge",
+  });
 });
 
 test("checkinSavedProps only allows safe booleans and capped counts", () => {

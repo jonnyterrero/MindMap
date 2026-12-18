@@ -27,6 +27,12 @@ export const AnalyticsEvent = {
   ReportGenerated: "report_generated",
   PwaInstallAccepted: "pwa_install_accepted",
   PwaInstallDismissed: "pwa_install_dismissed",
+  /** Baseline / post-baseline path day reached — day number only in props. */
+  MilestoneReached: "milestone_reached",
+  /** User toggled email_notifications_opt_in. */
+  EmailOptInChanged: "email_opt_in_changed",
+  /** Cron sent a retention email — kind only (no PHI). */
+  RetentionEmailSent: "retention_email_sent",
 } as const
 
 export type AnalyticsEventName =
@@ -47,6 +53,23 @@ export function checkinRetentionProps(_day: 1 | 7): AnalyticsProps {
 /** Empty props for baseline completion — count threshold is fixed at 10. */
 export function baselineCompletedProps(): AnalyticsProps {
   return {}
+}
+
+/** Milestone day number only — never scores, notes, or symptoms. */
+export function milestoneReachedProps(day: number): AnalyticsProps {
+  return { day: Math.min(Math.max(0, Math.floor(day)), 10_000) }
+}
+
+/** Email reminder opt-in toggle — boolean only. */
+export function emailOptInChangedProps(enabled: boolean): AnalyticsProps {
+  return { enabled: Boolean(enabled) }
+}
+
+/** Retention email kind only — never subjects with PHI or body excerpts. */
+export function retentionEmailSentProps(
+  kind: "lapse_nudge" | "weekly_recap",
+): AnalyticsProps {
+  return { kind }
 }
 
 /**
