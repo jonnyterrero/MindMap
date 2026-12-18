@@ -36,6 +36,15 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { calculateMindMapScore } from "../lib/mindmap-score";
 import { computeMigraineRisk, computeMoodTrend } from "../lib/insights-engine";
 import { randomUUID } from "node:crypto";
+import {
+  DEMO_BODY_PART,
+  DEMO_CONSENT_TYPES,
+  DEMO_MED_FREQUENCY,
+  DEMO_SENSATION,
+  normalizePgTime,
+  takenAtIso,
+  takenAtSqlLiteral,
+} from "./seed-demo-helpers";
 
 try {
   // Node 20.12+/25: load frontend/.env.local without a dependency.
@@ -239,8 +248,8 @@ function buildDays(today: string): Day[] {
 // ─── demo library content ─────────────────────────────────────────────────────
 const ROUTINES = ["Morning walk", "Meditation", "Hydration", "Wind-down by 11pm"];
 const MEDS = [
-  { name: "Propranolol", dosage: "40 mg", dose_mg: 40, frequency: "daily", reminder_time: "08:00" },
-  { name: "Magnesium", dosage: "400 mg", dose_mg: 400, frequency: "daily", reminder_time: "21:00" },
+  { name: "Propranolol", dosage: "40 mg", dose_mg: 40, frequency: DEMO_MED_FREQUENCY, reminder_time: "08:00" },
+  { name: "Magnesium", dosage: "400 mg", dose_mg: 400, frequency: DEMO_MED_FREQUENCY, reminder_time: "21:00" },
 ];
 const JOURNALS: Array<{ offset: number; title: string; content: string; mood_tags: string[] }> = [
   { offset: 1, title: "A steadier day", content: "Today felt more manageable than most. I got outside for a bit and noticed my shoulders weren't up by my ears for once. Trying to hold onto the small wins.", mood_tags: ["calm", "gratitude"] },
@@ -343,10 +352,11 @@ function emitSql(): void {
     });
     medIds.forEach((mid, i) => {
       const taken = !((d.offset + i) % 7 === 3);
-      const takenAt = taken ? `'${d.date}T${MEDS[i].reminder_time}:00Z'` : "null";
+      const scheduled = normalizePgTime(MEDS[i].reminder_time);
+      const takenAt = takenAtSqlLiteral(d.date, MEDS[i].reminder_time, taken);
       out.push(
         `insert into public.mindmap_medication_adherence (medication_schedule_id,entry_id,scheduled_time,was_taken,was_skipped,taken_at) ` +
-          `select ${sqlLit(mid)},${sqlLit(id)},${sqlLit(MEDS[i].reminder_time)},${taken},${!taken},${takenAt} ` +
+          `select ${sqlLit(mid)},${sqlLit(id)},${sqlLit(scheduled)},${taken},${!taken},${takenAt} ` +
           `where exists (select 1 from public.mindmap_entries where id=${sqlLit(id)}) and exists (select 1 from public.mindmap_medication_schedule where id=${sqlLit(mid)}) ` +
           `on conflict (medication_schedule_id,entry_id) do nothing;`,
       );
@@ -354,8 +364,8 @@ function emitSql(): void {
     if (d.migraine) {
       out.push(
         `insert into public.mindmap_body_sensations (entry_id,body_part,sensation,intensity) ` +
-          `select ${sqlLit(id)},'head','throbbing',${d.migraine_intensity ?? 6} ` +
-          `where exists (select 1 from public.mindmap_entries where id=${sqlLit(id)}) and not exists (select 1 from public.mindmap_body_sensations where entry_id=${sqlLit(id)} and body_part='head');`,
+          `select ${sqlLit(id)},${sqlLit(DEMO_BODY_PART)},${sqlLit(DEMO_SENSATION)},${d.migraine_intensity ?? 6} ` +
+          `where exists (select 1 from public.mindmap_entries where id=${sqlLit(id)}) and not exists (select 1 from public.mindmap_body_sensations where entry_id=${sqlLit(id)} and body_part=${sqlLit(DEMO_BODY_PART)});`,
       );
     }
   }
@@ -498,7 +508,7 @@ async function main() {
     .maybeSingle();
   if (!consent) {
     const { error } = await admin.from("consent_records").insert(
-      ["terms_of_service", "privacy_policy", "medical_disclaimer"].map((t) => ({
+      DEMO_CONSENT_TYPES.map((t) => ({
         user_id: uid,
         consent_type: t,
         consent_given: true,
@@ -615,30 +625,40 @@ async function main() {
 
     // routine completions (~3 of 4 per day)
     const rc = routineIds.map((rid, i) => ({ entry_id: ins.id as string, routine_id: rid, completed: (i + d.offset) % 4 !== 0 }));
-    if (rc.length) await admin.from("mindmap_entry_routines").upsert(rc, { onConflict: "entry_id,routine_id" });
+    if (rc.length) {
+      const { error: rcErr } = await admin.from("mindmap_entry_routines").upsert(rc, { onConflict: "entry_id,routine_id" });
+      if (rcErr) throw new Error(`routine upsert (${d.date}) failed: ${rcErr.message}`);
+    }
 
     // med adherence (taken most days)
     const ad = medSchedules.map((m, i) => {
       const taken = !((d.offset + i) % 7 === 3); // skip ~1/7
+      const scheduled = normalizePgTime(m.reminder_time);
       return {
         medication_schedule_id: m.id,
         entry_id: ins.id as string,
-        scheduled_time: m.reminder_time,
+        scheduled_time: scheduled,
         was_taken: taken,
         was_skipped: !taken,
-        taken_at: taken ? new Date(`${d.date}T${m.reminder_time}:00Z`).toISOString() : null,
+        taken_at: taken ? takenAtIso(d.date, m.reminder_time) : null,
       };
     });
-    if (ad.length) await admin.from("mindmap_medication_adherence").upsert(ad, { onConflict: "medication_schedule_id,entry_id" });
+    if (ad.length) {
+      const { error: adErr } = await admin
+        .from("mindmap_medication_adherence")
+        .upsert(ad, { onConflict: "medication_schedule_id,entry_id" });
+      if (adErr) throw new Error(`med adherence upsert (${d.date}) failed: ${adErr.message}`);
+    }
 
     // body sensation on migraine days
     if (d.migraine) {
-      await admin.from("mindmap_body_sensations").insert({
+      const { error: sensErr } = await admin.from("mindmap_body_sensations").insert({
         entry_id: ins.id as string,
-        body_part: "head",
-        sensation: "throbbing",
+        body_part: DEMO_BODY_PART,
+        sensation: DEMO_SENSATION,
         intensity: d.migraine_intensity ?? 6,
       });
+      if (sensErr) throw new Error(`body sensation insert (${d.date}) failed: ${sensErr.message}`);
     }
   }
   console.log(`Entries: created ${createdEntries} (with score, routines, meds, body sensations).`);
@@ -708,7 +728,13 @@ async function main() {
   process.exit(0);
 }
 
-main().catch((e) => {
-  console.error(e instanceof Error ? e.message : e);
-  process.exit(1);
-});
+const isDirectRun =
+  typeof process.argv[1] === "string" &&
+  /seed-demo\.ts$/.test(process.argv[1]);
+
+if (isDirectRun) {
+  main().catch((e) => {
+    console.error(e instanceof Error ? e.message : e);
+    process.exit(1);
+  });
+}

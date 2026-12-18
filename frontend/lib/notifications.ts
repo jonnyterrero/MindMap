@@ -8,9 +8,17 @@
  * Sync model: the database (mindmap_reminders) is the source of truth;
  * after any change we cancel all pending notifications and reschedule from
  * the current reminder list. Idempotent and cheap at this scale.
+ *
+ * Dedupe with server push: when the user has push opt-in and an active
+ * device_push_tokens row, we cancel local schedules so the same reminder
+ * never fires twice (local + FCM/APNs).
  */
 import { Capacitor } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
+import {
+  reminderNotificationCopy,
+  shouldScheduleLocalNotifications,
+} from "./reminders/delivery";
 
 export type ReminderRow = {
   id: string;
@@ -47,19 +55,22 @@ function notificationId(reminderId: string, weekday: number): number {
   return Math.abs(hash) % 2_000_000_000;
 }
 
-function defaultBody(reminderType: string): string {
-  switch (reminderType) {
-    case "Check-in": return "Take a minute to log how today went.";
-    case "Medication": return "Time for your medication.";
-    case "Journal": return "A few lines in your journal keeps the streak alive.";
-    case "Routine": return "Time for your routine.";
-    case "Therapy": return "Therapy reminder.";
-    default: return "Reminder from MindMap.";
-  }
+/** Privacy-safe copy only — never journal/mood/health details. */
+function notificationCopyFor(_reminderType: string): { title: string; body: string } {
+  return reminderNotificationCopy();
 }
 
+export type SyncDeviceNotificationsOptions = {
+  /** When true with push opt-in, skip local schedules (server push owns delivery). */
+  hasActivePushToken?: boolean;
+  pushOptIn?: boolean;
+};
+
 /** Cancel everything pending and reschedule from the given reminders. */
-export async function syncDeviceNotifications(reminders: ReminderRow[]): Promise<void> {
+export async function syncDeviceNotifications(
+  reminders: ReminderRow[],
+  opts: SyncDeviceNotificationsOptions = {},
+): Promise<void> {
   if (!canScheduleDeviceNotifications()) return;
 
   const pending = await LocalNotifications.getPending();
@@ -69,6 +80,13 @@ export async function syncDeviceNotifications(reminders: ReminderRow[]): Promise
     });
   }
 
+  const useLocal = shouldScheduleLocalNotifications({
+    isNative: true,
+    pushOptIn: opts.pushOptIn === true,
+    hasActivePushToken: opts.hasActivePushToken === true,
+  });
+  if (!useLocal) return;
+
   const notifications = [];
   for (const r of reminders) {
     if (!r.is_active) continue;
@@ -77,7 +95,7 @@ export async function syncDeviceNotifications(reminders: ReminderRow[]): Promise
     const minute = Number(minuteStr);
     if (Number.isNaN(hour) || Number.isNaN(minute)) continue;
 
-    const body = r.description?.trim() || defaultBody(r.reminder_type);
+    const { title, body } = notificationCopyFor(r.reminder_type);
     const days = r.days_of_week?.length ? r.days_of_week : null;
 
     if (days) {
@@ -85,7 +103,7 @@ export async function syncDeviceNotifications(reminders: ReminderRow[]): Promise
       for (const weekday of days) {
         notifications.push({
           id: notificationId(r.id, weekday),
-          title: r.title,
+          title,
           body,
           schedule: { on: { weekday, hour, minute }, allowWhileIdle: true },
         });
@@ -94,7 +112,7 @@ export async function syncDeviceNotifications(reminders: ReminderRow[]): Promise
       // Every day at the given time.
       notifications.push({
         id: notificationId(r.id, 0),
-        title: r.title,
+        title,
         body,
         schedule: { on: { hour, minute }, allowWhileIdle: true },
       });

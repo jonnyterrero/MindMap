@@ -52,9 +52,12 @@ export default function CrisisResourcesPage() {
       <h2>A note on MindMap</h2>
       <p>
         MindMap is a private self-tracking and journaling tool for personal
-        pattern discovery. It does not monitor your entries for risk and cannot
-        provide crisis support. Please reach out to the resources above when you
-        need help.
+        pattern discovery. It does not diagnose, treat, or provide emergency
+        care. If concerning language appears in a journal or chat, MindMap may
+        surface these resources — that is a safety shortcut, not a clinical
+        assessment or crisis monitoring service. Please reach out to the
+        resources above when you need help. Product support email (
+        <a href="/support">/support</a>) is not monitored for emergencies.
       </p>
     </>
   );

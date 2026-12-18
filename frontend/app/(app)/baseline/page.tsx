@@ -32,7 +32,7 @@ export default async function BaselinePage() {
   if (!data.unlocked) {
     const done = data.checkInsCompleted;
     return (
-      <div className="mx-auto max-w-lg space-y-5">
+      <div className="mx-auto max-w-lg space-y-5" data-testid="baseline-locked">
         <Card>
           <CardHeader className="text-center">
             <div className="mb-3 flex justify-center">
@@ -42,17 +42,24 @@ export default async function BaselinePage() {
             </div>
             <CardTitle className="text-2xl">Your Baseline Report is on the way</CardTitle>
             <CardDescription>
-              Complete {BASELINE_DAYS} daily check-ins to unlock your first report. You&apos;ve
-              done {done} so far.
+              {done === 0
+                ? `Complete ${BASELINE_DAYS} daily check-ins (under ~90 seconds each) to unlock your first report.`
+                : `Day ${done} of ${BASELINE_DAYS} — keep going to unlock your first report.`}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <Progress value={(done / BASELINE_DAYS) * 100} className="h-2" />
+            <Progress
+              value={(done / BASELINE_DAYS) * 100}
+              className="h-2"
+              aria-label={`Baseline progress: ${done} of ${BASELINE_DAYS}`}
+            />
             <p className="text-center text-sm text-muted-foreground">
-              {data.remaining} more {data.remaining === 1 ? "day" : "days"} to go.
+              {done === 0
+                ? `0 of ${BASELINE_DAYS} check-ins complete.`
+                : `${data.remaining} more ${data.remaining === 1 ? "day" : "days"} to go.`}
             </p>
             <Button asChild className="w-full">
-              <Link href="/today">Do today&apos;s check-in</Link>
+              <Link href="/today">{done === 0 ? "Start Day 1 check-in" : "Do today's check-in"}</Link>
             </Button>
           </CardContent>
         </Card>
@@ -65,10 +72,10 @@ export default async function BaselinePage() {
   const pct = (v: number | null) => (v == null ? "—" : `${v}%`);
 
   return (
-    <div className="mx-auto max-w-lg space-y-5">
+    <div className="mx-auto max-w-lg space-y-5" data-testid="baseline-report">
       <div>
         <Link
-          href="/"
+          href="/home"
           className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-3.5 w-3.5" /> Home

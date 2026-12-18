@@ -9,7 +9,8 @@
  *
  * Prerequisites:
  *   - JOURNAL_ENCRYPTION_MASTER_KEY set in the environment (same value as
- *     Vercel prod).
+ *     Vercel prod). Legacy alias MASTER_JOURNAL_ENCRYPTION_KEY is also
+ *     accepted when the canonical name is unset.
  *   - SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY set (writes bypass RLS).
  *
  * Usage (dry-run by default):
@@ -47,7 +48,10 @@ async function main() {
     process.exit(1);
   }
   if (!isEncryptionEnabled()) {
-    console.error("Set JOURNAL_ENCRYPTION_MASTER_KEY (same value as Vercel prod).");
+    console.error(
+      "Set JOURNAL_ENCRYPTION_MASTER_KEY (same value as Vercel prod). " +
+        "Legacy alias MASTER_JOURNAL_ENCRYPTION_KEY is also accepted.",
+    );
     process.exit(1);
   }
 

@@ -198,7 +198,15 @@ export async function signOut() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (user) await captureServerEvent(user.id, AnalyticsEvent.SignedOut);
+  if (user) {
+    await captureServerEvent(user.id, AnalyticsEvent.SignedOut);
+    // Stop server push to this account's devices after logout.
+    await supabase
+      .from("device_push_tokens")
+      .update({ is_active: false })
+      .eq("user_id", user.id)
+      .eq("is_active", true);
+  }
   await supabase.auth.signOut();
   revalidatePath("/", "layout");
   redirect("/login");

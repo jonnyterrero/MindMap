@@ -5,11 +5,15 @@ import { loadLocalEnv } from "./e2e/helpers/load-env";
 loadLocalEnv();
 
 const PORT = process.env.PLAYWRIGHT_PORT ?? "3000";
-const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? `http://localhost:${PORT}`;
+const explicitBaseURL = process.env.PLAYWRIGHT_BASE_URL;
+const baseURL = explicitBaseURL ?? `http://localhost:${PORT}`;
 const hasE2ECredentials = Boolean(
   process.env.E2E_TEST_EMAIL && process.env.E2E_TEST_PASSWORD
 );
 const authFile = path.join(__dirname, "e2e/.auth/user.json");
+
+/** Authenticated specs (smoke + M1.4 core flows). */
+const authenticatedSpec = /authenticated\.spec\.ts|core-flows\.spec\.ts/;
 
 export default defineConfig({
   testDir: "./e2e",
@@ -34,14 +38,14 @@ export default defineConfig({
       : []),
     {
       name: "chromium",
-      testIgnore: /auth\.setup\.ts|authenticated\.spec\.ts/,
+      testIgnore: [/auth\.setup\.ts/, authenticatedSpec],
       use: { ...devices["Desktop Chrome"] },
     },
     ...(hasE2ECredentials
       ? [
           {
             name: "chromium-authenticated",
-            testMatch: /authenticated\.spec\.ts/,
+            testMatch: authenticatedSpec,
             dependencies: ["setup"],
             use: {
               ...devices["Desktop Chrome"],
@@ -51,10 +55,15 @@ export default defineConfig({
         ]
       : []),
   ],
-  webServer: {
-    command: "next dev",
-    url: baseURL,
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
+  // Against a remote preview/staging URL, do not spawn a local Next server.
+  ...(explicitBaseURL
+    ? {}
+    : {
+        webServer: {
+          command: "next dev",
+          url: baseURL,
+          reuseExistingServer: !process.env.CI,
+          timeout: 120_000,
+        },
+      }),
 });

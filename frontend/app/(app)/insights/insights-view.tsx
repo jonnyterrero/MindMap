@@ -49,7 +49,7 @@ export function InsightsView({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-testid="insights-view">
       <Button variant="outline" onClick={handleRefresh} disabled={isPending}>
         {isPending ? <Loader2 className="animate-spin" /> : <RefreshCw className="h-4 w-4" />}
         Refresh Insights

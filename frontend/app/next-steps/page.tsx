@@ -90,6 +90,9 @@ export default function NextStepsPage() {
             <Button asChild size="lg" className="w-full">
               <Link href="/today">Start Day 1 Check-In</Link>
             </Button>
+            <p className="text-center text-xs text-muted-foreground">
+              Takes under ~90 seconds. You&apos;ll see Day 1 of 10 as soon as you save.
+            </p>
             <Button asChild variant="ghost" size="sm" className="w-full">
               <Link href="/home">Explore the app first</Link>
             </Button>
