@@ -18,6 +18,28 @@ export type SummaryTrajectory = {
 
 export type SummaryPattern = { statement: string; citations: string[] };
 
+/** Optional Tier-0 personal association (calendar-aligned Spearman). */
+export type SummaryPersonalPattern = {
+  statement: string;
+  kind: string;
+  input: string;
+  outcome: string;
+  lag: number;
+  rho: number;
+  n: number;
+  evidence_citations: string[];
+};
+
+/** Optional post-baseline robust shift. */
+export type SummaryShift = {
+  statement: string;
+  metric: string;
+  direction: string;
+  magnitude_sd: number;
+  recent_median: number;
+  baseline_median: number;
+};
+
 export type SummaryWatchItem = {
   outcome: string;
   horizon: number;
@@ -53,6 +75,9 @@ export type ClinicianSummaryPayload = {
   };
   trajectories: SummaryTrajectory[];
   detected_patterns: SummaryPattern[];
+  /** Present on newer payloads; older rows omit these keys. */
+  personal_patterns?: SummaryPersonalPattern[];
+  shifts?: SummaryShift[];
   watch_items: SummaryWatchItem[];
   instruments: { phq9?: SummaryInstrument; gad7?: SummaryInstrument };
   safety_flags: string[];

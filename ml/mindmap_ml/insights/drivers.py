@@ -19,6 +19,8 @@ from sklearn.linear_model import Ridge
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
+from ..features.calendar import USER_COL, to_daily_calendar
+
 DATE_COL = "entry_date"
 
 CANDIDATE_METRICS: list[str] = [
@@ -64,7 +66,14 @@ def drivers_for(
     """
     if target not in df.columns:
         return []
-    df = df.sort_values(DATE_COL) if DATE_COL in df.columns else df
+    # Calendar-align so lag is t-k calendar days; gaps yield NaN and drop out.
+    if "logged" not in df.columns:
+        work = df.copy()
+        if USER_COL not in work.columns:
+            work[USER_COL] = "_single"
+        df = to_daily_calendar(work)
+    else:
+        df = df.sort_values(DATE_COL) if DATE_COL in df.columns else df
     feats = [c for c in (candidates or CANDIDATE_METRICS) if c in df.columns and c != target]
     if not feats:
         return []

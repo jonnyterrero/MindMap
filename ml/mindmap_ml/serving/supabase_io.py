@@ -28,6 +28,23 @@ GRAPHS_CONFLICT = "user_id,source_table,source_id,pipeline_version"
 CONSENT_TABLE = "consent_records"
 PRIVACY_TABLE = "user_privacy_settings"
 ML_TRAINING_CONSENT_TYPE = "ml_training"
+MED_ADHERENCE_TABLE = "mindmap_medication_adherence"
+ENTRY_ROUTINES_TABLE = "mindmap_entry_routines"
+WEATHER_TABLE = "mindmap_weather_daily"
+BODY_SENSATIONS_TABLE = "mindmap_body_sensations"
+
+# Explicit ML-safe allowlist — never select notes / names / free-text PHI.
+ENTRY_SELECT_COLUMNS = (
+    "user_id,entry_date,deleted_at,"
+    "sleep_minutes,sleep_quality,hrv,"
+    "mood_valence,anxiety,depression,mania,focus,productivity,"
+    "therapy_minutes,outside_minutes,"
+    "migraine,migraine_intensity,migraine_aura,id"
+)
+MED_ADHERENCE_SELECT = "id,entry_id,was_taken,was_skipped"
+ENTRY_ROUTINES_SELECT = "entry_id,completed"
+WEATHER_SELECT = "user_id,entry_date,pressure,humidity,temp_max,pressure_change"
+BODY_SENSATIONS_SELECT = "id,entry_id,intensity"
 
 
 class PredictionSink(Protocol):
@@ -49,15 +66,52 @@ def get_client() -> Any:
 
 
 def read_entries(client: Any) -> pd.DataFrame:
-    """Read the entries the model needs. The caller owns auth; this uses whatever
-    client (service-role) is passed."""
-    res = client.table(ENTRIES_TABLE).select("*").execute()
+    """Read allowlisted entry columns only; soft-deleted rows excluded.
+
+    Never selects ``notes`` or other free-text. The caller owns auth; this uses
+    whatever client (service-role) is passed.
+    """
+    res = (
+        client.table(ENTRIES_TABLE)
+        .select(ENTRY_SELECT_COLUMNS)
+        .is_("deleted_at", "null")
+        .execute()
+    )
     df = pd.DataFrame(res.data or [])
     if not df.empty and "entry_date" in df.columns:
         df["entry_date"] = pd.to_datetime(df["entry_date"]).dt.date
         if "migraine" in df.columns:
             df["migraine"] = df["migraine"].fillna(False).astype(bool)
+    if "deleted_at" in df.columns:
+        df = df.drop(columns=["deleted_at"])
     return df
+
+
+def read_medication_adherence(client: Any) -> pd.DataFrame:
+    """Allowlisted adherence rows (IDs + booleans only — never med names/notes)."""
+    res = client.table(MED_ADHERENCE_TABLE).select(MED_ADHERENCE_SELECT).execute()
+    return pd.DataFrame(res.data or [])
+
+
+def read_entry_routines(client: Any) -> pd.DataFrame:
+    """Allowlisted entry-routine completion flags (never routine names)."""
+    res = client.table(ENTRY_ROUTINES_TABLE).select(ENTRY_ROUTINES_SELECT).execute()
+    return pd.DataFrame(res.data or [])
+
+
+def read_weather_daily(client: Any) -> pd.DataFrame:
+    """Allowlisted per-user-per-day weather numerics."""
+    res = client.table(WEATHER_TABLE).select(WEATHER_SELECT).execute()
+    df = pd.DataFrame(res.data or [])
+    if not df.empty and "entry_date" in df.columns:
+        df["entry_date"] = pd.to_datetime(df["entry_date"]).dt.date
+    return df
+
+
+def read_body_sensations(client: Any) -> pd.DataFrame:
+    """Allowlisted sensation intensities (never body-part names or notes)."""
+    res = client.table(BODY_SENSATIONS_TABLE).select(BODY_SENSATIONS_SELECT).execute()
+    return pd.DataFrame(res.data or [])
 
 
 def read_ml_training_consented_user_ids(client: Any) -> set[str]:

@@ -14,7 +14,7 @@ import argparse
 import numpy as np
 import pandas as pd
 
-from ..features.engineering import add_forward_labels
+from ..features.engineering import add_calendar_forward_labels
 from ..models.forecast import ForecastModel
 from ..synthetic.generator import generate_dataset
 from .baseline import RuleBaselineModel
@@ -39,7 +39,7 @@ def run_comparison(
     seed: int = 0, days: int = 150, horizon: int = 1, lookback: int = 30
 ) -> tuple[HarnessReport, HarnessReport]:
     df = generate_dataset(seed=seed, n_days=days)
-    df = add_forward_labels(df, horizon=horizon)
+    df = add_calendar_forward_labels(df, horizon=horizon)
     train, test = leave_user_out_split(df, 0.5, seed=seed)
 
     ml = ForecastModel().fit(train)

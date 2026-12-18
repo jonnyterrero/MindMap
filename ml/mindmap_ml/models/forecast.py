@@ -26,7 +26,7 @@ from sklearn.preprocessing import StandardScaler
 
 from ..config import MIN_CONFIDENCE_TO_SURFACE, MIN_HISTORY_DAYS, ML_MODEL_VERSION
 from ..eval.baseline import _level_for, _num
-from ..features.engineering import _label_conditions, add_forward_labels, build_features
+from ..features.engineering import _label_conditions, add_calendar_forward_labels, build_features
 from ..features.spec import DEFAULT_SPEC, FeatureSpec
 from ..safety.contract import decide_abstention
 from .base import ContributingFactor, Prediction, PredictionWindow
@@ -82,7 +82,9 @@ class ForecastModel:
 
     # ------------------------------- training ------------------------------ #
     def fit(self, df: pd.DataFrame) -> ForecastModel:
-        labeled = df if any(c in df.columns for c in LABELS.values()) else add_forward_labels(df)
+        labeled = (
+            df if any(c in df.columns for c in LABELS.values()) else add_calendar_forward_labels(df)
+        )
         feats = build_features(labeled, self.spec)
         candidate_cols = [c for c in self.spec.output_columns() if c in feats.columns]
         self.feature_cols = candidate_cols

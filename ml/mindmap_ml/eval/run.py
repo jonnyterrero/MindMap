@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import argparse
 
-from ..features.engineering import add_forward_labels
+from ..features.engineering import add_calendar_forward_labels
 from ..synthetic.generator import generate_dataset
 from .baseline import RuleBaselineModel
 from .harness import run_harness
@@ -27,7 +27,7 @@ def main() -> None:
     args = ap.parse_args()
 
     df = generate_dataset(seed=args.seed, n_days=args.days)
-    df = add_forward_labels(df, horizon=args.horizon)
+    df = add_calendar_forward_labels(df, horizon=args.horizon)
 
     model = RuleBaselineModel(apply_abstention=not args.no_abstain)
     report = run_harness(model, df, lookback=args.lookback, horizon=args.horizon)

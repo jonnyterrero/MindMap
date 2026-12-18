@@ -1,19 +1,21 @@
 """Pure feature transforms. No I/O, deterministic.
 
-Operates on the **daily frame**: one row per *logged* (user, entry_date),
-sorted ascending. Temporal features (lags, rolling, deltas) are computed over
-each user's logged entries in order — the same row-based windowing the app's TS
-engines use (``entries.slice(0, 7)`` = last 7 logged entries), not a calendar
-reindex. Missingness flags capture fields a user left blank on a logged day.
+``build_features`` operates on the caller's row order (historically logged-only).
+Forward labels: prefer ``add_calendar_forward_labels`` (calendar day ``t+k``;
+``NaN`` when that day was not logged). ``add_forward_labels`` remains for
+back-compat tests but is deprecated.
 
 Everything here is referentially transparent: same input frame → same output.
 """
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pandas as pd
 
+from .calendar import to_daily_calendar
 from .spec import DEFAULT_SPEC, FeatureSpec
 
 USER_COL = "user_id"
@@ -98,10 +100,17 @@ def _label_conditions(df: pd.DataFrame) -> dict[str, pd.Series]:
 
 
 def add_forward_labels(df: pd.DataFrame, horizon: int = 1) -> pd.DataFrame:
-    """Append binary forward labels: did the condition occur in the next
-    ``horizon`` logged entries? The final ``horizon`` rows per user have no full
-    forward window and get ``NaN`` (excluded from eval).
+    """Deprecated: next-**logged-entry** labels (not calendar-correct).
+
+    Prefer :func:`add_calendar_forward_labels`. Kept so existing unit tests of
+    the logged-row semantics still pass.
     """
+    warnings.warn(
+        "add_forward_labels is deprecated; use add_calendar_forward_labels "
+        "for calendar-correct next-day targets.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     if horizon < 1:
         raise ValueError("horizon must be >= 1")
     out = _sorted(df)
@@ -121,5 +130,33 @@ def add_forward_labels(df: pd.DataFrame, horizon: int = 1) -> pd.DataFrame:
         lab = (any_future.fillna(0) >= 1).astype(float)
         lab[tail] = np.nan
         out[name] = lab.to_numpy()
+
+    return out
+
+
+def add_calendar_forward_labels(df: pd.DataFrame, horizon: int = 1) -> pd.DataFrame:
+    """Append binary forward labels aligned on calendar day ``t + horizon``.
+
+    If calendar day ``t + horizon`` was not logged, the label is ``NaN`` (never
+    treated as a negative outcome). Gaps between logged days produce no pair.
+    """
+    if horizon < 1:
+        raise ValueError("horizon must be >= 1")
+
+    # Expand to a continuous calendar so shift(-horizon) is a calendar day.
+    cal = to_daily_calendar(_sorted(df)) if "logged" not in df.columns else _sorted(df)
+
+    # Conditions only hold on logged days; unlogged days contribute NaN.
+    logged = cal["logged"].fillna(False).astype(bool) if "logged" in cal.columns else pd.Series(True, index=cal.index)
+    raw_conds = _label_conditions(cal)
+    out = cal.copy()
+
+    for name, cond in raw_conds.items():
+        # True/False on logged days; NaN on gaps so a missing next day stays unknown.
+        day_val = pd.Series(np.where(logged, cond.astype(float), np.nan), index=cal.index)
+        future = day_val.groupby(cal[USER_COL], sort=False).shift(-horizon)
+        # When the future calendar day exists but was not logged, shift yields NaN → keep NaN.
+        # When it is beyond the user's span, also NaN.
+        out[name] = future.to_numpy()
 
     return out

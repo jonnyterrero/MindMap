@@ -29,16 +29,24 @@ Cheap to maintain now, essential for clinician credibility and acquisition due d
 `temp_max` / `pressure_change` (weather), `med_adherence_rate`, `routine_completion_rate`.
 
 ## Conventions
-- **Missingness is preserved** (`None`/NaN ≠ 0). `features/calendar.to_daily_calendar`
-  reindexes to a gap-free daily calendar with a `logged` flag so gaps are visible.
+- **Missingness is preserved** (`None`/NaN ≠ 0). `features/daily.build_daily_frame`
+  (via `features/calendar.to_daily_calendar`) reindexes to a gap-free daily calendar
+  with a `logged` flag so gaps are visible. Soft-deleted rows and `notes` are dropped.
 - **Engineered features** (`features/engineering`, `features/spec`): per base signal —
   `{c}_lag{1,2,3}`, `{c}_roll{mean,std}{3,7,14,30}`, `{c}_delta{1,7}`, `{c}_missing`.
-- **Forward labels** are operational, computed from the user's own future logs
-  (`add_forward_labels`): `label_{migraine,anxiety,mood,pain_flare}` — see
-  LABELS_AND_INSTRUMENTS.md. Operational, NOT diagnostic.
+- **Forward labels** are operational and **calendar-correct**
+  (`add_calendar_forward_labels`): label at day `t` uses calendar day `t+1`; if that
+  day was not logged the label is `NaN` (never a negative). Deprecated
+  `add_forward_labels` keeps logged-row semantics for legacy tests only.
+  Labels: `label_{migraine,anxiety,mood,pain_flare}` — see LABELS_AND_INSTRUMENTS.md.
+- **Personal patterns / shifts** live inside `mindmap_ml_summaries.payload` JSONB
+  (`personal_patterns`, `shifts`). Gated on a **10-day logged baseline**
+  (`BASELINE_DAYS = 10`); days 7–9 show trajectories + countdown only. Crisis
+  payloads force both lists empty.
 
 ## Lineage
-synthetic generator **or** `serving/supabase_io.read_entries` → `features/*` →
-`insights/*` + `reports/clinician_summary` → (batch) `serving/score_batch` →
-`mindmap_predictions`. Synthetic rows are marked by a `persona` column and never
-mixed with real data.
+synthetic generator **or** allowlisted `serving/supabase_io.read_entries` (+ related
+readers) → `features/daily.build_daily_frame` → `insights/*` +
+`reports/clinician_summary` → (batch) `serving/summary_batch` /
+`serving/score_batch` → `mindmap_ml_summaries` / `mindmap_predictions`. Synthetic
+rows are marked by a `persona` column and never mixed with real data.
