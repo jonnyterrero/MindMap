@@ -8,6 +8,8 @@
  *
  * Note: on multi-instance serverless this is best-effort per isolate —
  * still useful against bursts; waitlist already has SQL rate limits.
+ * Expired keys are swept on each check, and the store is capped, so a
+ * warm Node process cannot retain unbounded signup buckets.
  */
 
 export const SIGNUP_RATE_LIMITS = {
@@ -17,6 +19,8 @@ export const SIGNUP_RATE_LIMITS = {
   perIp: 30,
   /** Rolling window length. */
   windowMs: 60 * 60 * 1000,
+  /** Hard cap on distinct email+IP keys retained in one process. */
+  maxKeys: 10_000,
 } as const;
 
 export type SignupRateLimitDecision =
@@ -62,6 +66,38 @@ function recordHit(
   store.hits.set(key, next);
 }
 
+function lastHit(timestamps: number[]): number {
+  return timestamps[timestamps.length - 1] ?? 0;
+}
+
+/**
+ * Drop keys whose timestamps have all fallen outside the rolling window.
+ * Pruning only the key currently being checked would leak expired buckets.
+ */
+export function evictExpiredSignupBuckets(
+  store: SignupRateLimitStore,
+  now: number,
+  windowMs: number,
+): void {
+  const cutoff = now - windowMs;
+  for (const [key, timestamps] of store.hits) {
+    const next = timestamps.filter((t) => t > cutoff);
+    if (next.length === 0) store.hits.delete(key);
+    else if (next.length !== timestamps.length) store.hits.set(key, next);
+  }
+}
+
+function enforceMaxKeys(store: SignupRateLimitStore, maxKeys: number): void {
+  if (maxKeys <= 0 || store.hits.size <= maxKeys) return;
+  const overflow = store.hits.size - maxKeys;
+  const oldest = [...store.hits.entries()].sort(
+    (a, b) => lastHit(a[1]) - lastHit(b[1]),
+  );
+  for (let i = 0; i < overflow; i++) {
+    store.hits.delete(oldest[i][0]);
+  }
+}
+
 /**
  * Build the coarse fingerprint used for IP-bucket rate limiting
  * (same shape as waitlist: `ip:<addr>`).
@@ -91,6 +127,7 @@ export function checkAndRecordSignupAttempt(options: {
     perEmail?: number;
     perIp?: number;
     windowMs?: number;
+    maxKeys?: number;
   };
 }): SignupRateLimitDecision {
   const store = options.store ?? defaultStore;
@@ -98,6 +135,9 @@ export function checkAndRecordSignupAttempt(options: {
   const windowMs = options.limits?.windowMs ?? SIGNUP_RATE_LIMITS.windowMs;
   const perEmail = options.limits?.perEmail ?? SIGNUP_RATE_LIMITS.perEmail;
   const perIp = options.limits?.perIp ?? SIGNUP_RATE_LIMITS.perIp;
+  const maxKeys = options.limits?.maxKeys ?? SIGNUP_RATE_LIMITS.maxKeys;
+
+  evictExpiredSignupBuckets(store, now, windowMs);
 
   const email = normalizeEmail(options.email);
   if (!email || !email.includes("@")) {
@@ -127,6 +167,7 @@ export function checkAndRecordSignupAttempt(options: {
   }
 
   recordHit(store, emailKey, now, windowMs);
+  enforceMaxKeys(store, maxKeys);
   return { allowed: true };
 }
 
