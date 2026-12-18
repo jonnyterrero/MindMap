@@ -2,6 +2,11 @@
 
 import { useState, useTransition } from "react";
 import { logMedAdherence } from "@/app/(app)/medications/actions";
+import { browserCalendarDate } from "@/lib/local-date";
+import {
+  enqueueMedLog,
+  isOfflineOrNetworkFailure,
+} from "@/lib/offline-queue";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import {
@@ -25,17 +30,60 @@ type MedWithStatus = {
 export function MedChecklist({ meds: initialMeds }: { meds: MedWithStatus[] }) {
   const [isPending, startTransition] = useTransition();
   const [meds, setMeds] = useState(initialMeds);
+  const [queuedHint, setQueuedHint] = useState(false);
 
   const takenCount = meds.filter((m) => m.was_taken).length;
 
   function handleToggle(scheduleId: string, currentlyTaken: boolean) {
+    const nextTaken = !currentlyTaken;
     setMeds((prev) =>
       prev.map((m) =>
-        m.id === scheduleId ? { ...m, was_taken: !currentlyTaken } : m
-      )
+        m.id === scheduleId ? { ...m, was_taken: nextTaken } : m,
+      ),
     );
+
+    const entryDate = browserCalendarDate();
+    const enqueue = () => {
+      enqueueMedLog({
+        scheduleId,
+        wasTaken: nextTaken,
+        wasSkipped: false,
+        entryDate,
+      });
+      setQueuedHint(true);
+    };
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      enqueue();
+      return;
+    }
+
     startTransition(async () => {
-      await logMedAdherence(scheduleId, !currentlyTaken, false);
+      try {
+        const res = await logMedAdherence(scheduleId, nextTaken, false, entryDate);
+        if (res && "error" in res && res.error) {
+          if (isOfflineOrNetworkFailure(res.error)) {
+            enqueue();
+            return;
+          }
+          // Revert optimistic toggle on hard failure.
+          setMeds((prev) =>
+            prev.map((m) =>
+              m.id === scheduleId ? { ...m, was_taken: currentlyTaken } : m,
+            ),
+          );
+        }
+      } catch (err) {
+        if (isOfflineOrNetworkFailure(err)) {
+          enqueue();
+          return;
+        }
+        setMeds((prev) =>
+          prev.map((m) =>
+            m.id === scheduleId ? { ...m, was_taken: currentlyTaken } : m,
+          ),
+        );
+      }
     });
   }
 
@@ -47,6 +95,7 @@ export function MedChecklist({ meds: initialMeds }: { meds: MedWithStatus[] }) {
         </CardTitle>
         <CardDescription>
           {takenCount}/{meds.length} taken today
+          {queuedHint ? " · saved offline until sync" : ""}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">

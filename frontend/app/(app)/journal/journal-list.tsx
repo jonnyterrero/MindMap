@@ -12,7 +12,10 @@ import {
 } from "./actions";
 import { createConversation } from "@/app/(app)/companion/actions";
 import { VoiceRecorder } from "@/components/voice-recorder";
-import { enqueueJournalEntry } from "@/lib/offline-queue";
+import {
+  enqueueJournalEntry,
+  isOfflineOrNetworkFailure,
+} from "@/lib/offline-queue";
 import { browserCalendarDate } from "@/lib/local-date";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -142,9 +145,15 @@ export function JournalList({
     }
 
     startTransition(async () => {
-      const res = await createJournalEntry(payload);
-      if (res && "success" in res && res.crisis) {
-        setCrisis({ severity: res.crisis.severity, eventId: res.crisis.eventId });
+      try {
+        const res = await createJournalEntry(payload);
+        if (res && "success" in res && res.crisis) {
+          setCrisis({ severity: res.crisis.severity, eventId: res.crisis.eventId });
+        }
+      } catch (err) {
+        if (isOfflineOrNetworkFailure(err)) {
+          enqueueJournalEntry(payload);
+        }
       }
     });
   }

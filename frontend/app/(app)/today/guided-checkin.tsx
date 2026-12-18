@@ -7,6 +7,12 @@ import { RoutineChecklist } from "./routine-checklist";
 import { MedChecklist } from "./med-checklist";
 import { MedicalDisclaimer } from "@/components/medical-disclaimer";
 import { BASELINE_DAYS, getPlanProgress } from "@/lib/guided-plan";
+import { browserCalendarDate } from "@/lib/local-date";
+import {
+  enqueueCheckIn,
+  isOfflineOrNetworkFailure,
+} from "@/lib/offline-queue";
+import { calculateMindMapScore } from "@/lib/mindmap-score";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -177,6 +183,7 @@ export function GuidedCheckin({ initialEntry, routines, meds, cards, checkInsCom
 
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [queuedOffline, setQueuedOffline] = useState(false);
   const [result, setResult] = useState<{ score: number; completed: number } | null>(null);
 
   const encouragement = useMemo(
@@ -212,14 +219,47 @@ export function GuidedCheckin({ initialEntry, routines, meds, cards, checkInsCom
       notes: has("journal") ? reflection.trim() || null : ((d?.notes as string) ?? null),
     };
 
+    const entryDate = browserCalendarDate();
+    const finishOffline = () => {
+      enqueueCheckIn(payload, entryDate);
+      setQueuedOffline(true);
+      const localScore = calculateMindMapScore(payload, {
+        routineLogged: false,
+        medicationLogged: false,
+        bodySymptomLogged: false,
+        journalLogged: Boolean(payload.notes && payload.notes.trim().length > 0),
+      });
+      // Count this day toward baseline locally; server will confirm on sync.
+      const completed = checkInsCompleted + (initialEntry ? 0 : 1);
+      setResult({ score: localScore, completed });
+    };
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      finishOffline();
+      return;
+    }
+
     startTransition(async () => {
-      const res = await saveCheckIn(payload);
-      if (res?.error) {
-        setError(res.error);
-        return;
+      try {
+        const res = await saveCheckIn(payload, entryDate);
+        if (res?.error) {
+          if (isOfflineOrNetworkFailure(res.error)) {
+            finishOffline();
+            return;
+          }
+          setError(res.error);
+          return;
+        }
+        const completed = checkInsCompleted + (res?.created ? 1 : 0);
+        setQueuedOffline(false);
+        setResult({ score: res!.score!, completed });
+      } catch (err) {
+        if (isOfflineOrNetworkFailure(err)) {
+          finishOffline();
+          return;
+        }
+        setError(err instanceof Error ? err.message : "Could not save check-in");
       }
-      const completed = checkInsCompleted + (res?.created ? 1 : 0);
-      setResult({ score: res!.score!, completed });
     });
   }
 
@@ -239,6 +279,14 @@ export function GuidedCheckin({ initialEntry, routines, meds, cards, checkInsCom
           <CardDescription>{encouragement}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
+          {queuedOffline && (
+            <p
+              className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-center text-sm text-muted-foreground"
+              role="status"
+            >
+              Saved on this device — we&apos;ll sync automatically when you&apos;re back online.
+            </p>
+          )}
           <div className="flex items-center justify-center gap-8">
             <div className="text-center">
               <p className="text-4xl font-bold text-primary">{result.score}</p>
