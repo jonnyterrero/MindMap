@@ -2,8 +2,8 @@ import Link from "next/link";
 import {
   getMilestonePathState,
   milestoneContent,
+  upcomingMilestoneContent,
   type Day7Snapshot,
-  type MilestoneDay,
 } from "@/lib/retention/milestones";
 import { cn } from "@/lib/utils";
 import { ArrowRight, Check } from "lucide-react";
@@ -30,15 +30,15 @@ export function MilestonePath({
   className,
 }: Props) {
   const state = getMilestonePathState(checkInsCompleted);
-  const focusDay: MilestoneDay | null =
-    state.justReached ?? state.nextMilestone;
   const focus =
-    focusDay != null
+    state.justReached != null
       ? milestoneContent(
-          focusDay,
-          focusDay === 7 ? day7Snapshot : null,
+          state.justReached,
+          state.justReached === 7 ? day7Snapshot : null,
         )
-      : null;
+      : state.nextMilestone != null
+        ? upcomingMilestoneContent(state.nextMilestone)
+        : null;
 
   const baselineSteps = state.steps.filter((s) => s.kind === "baseline");
   const postSteps = state.steps.filter((s) => s.kind === "post_baseline");

@@ -88,14 +88,22 @@ export async function getHomeData(): Promise<HomeData> {
     const d = e.entry_date as string;
     return d >= weekStart && d <= today;
   });
+  const sleepHours = weekRows
+    .map((r) =>
+      r.sleep_minutes != null ? (r.sleep_minutes as number) / 60 : null,
+    )
+    .filter((v): v is number => typeof v === "number");
+  const sleepQualities = weekRows
+    .map((r) => r.sleep_quality as number | null)
+    .filter((v): v is number => typeof v === "number");
   const day7Snapshot: Day7Snapshot = {
     checkInsThisWeek: weekRows.length,
-    avgSleepHours: avg(
-      weekRows.map((r) =>
-        r.sleep_minutes != null ? (r.sleep_minutes as number) / 60 : null,
-      ),
-    ),
-    avgSleepQuality: avg(weekRows.map((r) => r.sleep_quality as number | null)),
+    avgSleepHours: avg(sleepHours),
+    avgSleepQuality: avg(sleepQualities),
+    sleepHoursSum: sleepHours.reduce((a, b) => a + b, 0),
+    sleepHoursCount: sleepHours.length,
+    sleepQualitySum: sleepQualities.reduce((a, b) => a + b, 0),
+    sleepQualityCount: sleepQualities.length,
   };
 
   return {

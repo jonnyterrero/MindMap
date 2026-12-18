@@ -11,6 +11,7 @@ import {
   ALL_MILESTONE_DAYS,
   day7SnapshotBody,
   milestoneContent,
+  upcomingMilestoneContent,
 } from "../lib/retention/milestones";
 
 const GUILT_WORDS = ["streak", "lost", "broke", "missed", "failed"] as const;
@@ -62,6 +63,8 @@ test("milestone and consistency user-facing copy avoids guilt and clinical overc
       avgSleepQuality: 4,
     });
     assertNoBanned(`${c.title} ${c.body}`);
+    const upcoming = upcomingMilestoneContent(day);
+    assertNoBanned(`${upcoming.title} ${upcoming.body}`);
   }
   const snap = day7SnapshotBody({
     checkInsThisWeek: 4,

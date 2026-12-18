@@ -307,14 +307,25 @@ export async function getWeekSleepSnapshot(): Promise<{
   checkInsThisWeek: number;
   avgSleepHours: number | null;
   avgSleepQuality: number | null;
+  sleepHoursSum: number;
+  sleepHoursCount: number;
+  sleepQualitySum: number;
+  sleepQualityCount: number;
 }> {
+  const empty = {
+    checkInsThisWeek: 0,
+    avgSleepHours: null,
+    avgSleepQuality: null,
+    sleepHoursSum: 0,
+    sleepHoursCount: 0,
+    sleepQualitySum: 0,
+    sleepQualityCount: 0,
+  };
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) {
-    return { checkInsThisWeek: 0, avgSleepHours: null, avgSleepQuality: null };
-  }
+  if (!user) return empty;
 
   const today = await userCalendarDate(supabase, user.id);
   const weekStart = addCalendarDays(today, -6);
@@ -335,16 +346,18 @@ export async function getWeekSleepSnapshot(): Promise<{
     .map((r) => r.sleep_quality as number | null)
     .filter((v): v is number => typeof v === "number");
 
+  const sleepHoursSum = sleepHours.reduce((a, b) => a + b, 0);
+  const sleepQualitySum = qualities.reduce((a, b) => a + b, 0);
   return {
     checkInsThisWeek: rows.length,
     avgSleepHours:
-      sleepHours.length > 0
-        ? sleepHours.reduce((a, b) => a + b, 0) / sleepHours.length
-        : null,
+      sleepHours.length > 0 ? sleepHoursSum / sleepHours.length : null,
     avgSleepQuality:
-      qualities.length > 0
-        ? qualities.reduce((a, b) => a + b, 0) / qualities.length
-        : null,
+      qualities.length > 0 ? sleepQualitySum / qualities.length : null,
+    sleepHoursSum,
+    sleepHoursCount: sleepHours.length,
+    sleepQualitySum,
+    sleepQualityCount: qualities.length,
   };
 }
 

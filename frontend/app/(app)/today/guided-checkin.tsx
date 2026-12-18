@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
-import { saveCheckIn, type EntryPayload } from "./actions";
+import { getWeekSleepSnapshot, saveCheckIn, type EntryPayload } from "./actions";
 import { RoutineChecklist } from "./routine-checklist";
 import { MedChecklist } from "./med-checklist";
 import { MedicalDisclaimer } from "@/components/medical-disclaimer";
@@ -12,6 +12,7 @@ import { calendarDate } from "@/lib/local-date";
 import { computeConsistency } from "@/lib/retention/consistency";
 import {
   checkInCardLabel,
+  foldTodayIntoDay7Snapshot,
   getMilestonePathState,
   milestoneContent,
   type Day7Snapshot,
@@ -210,6 +211,7 @@ export function GuidedCheckin({
   const [error, setError] = useState<string | null>(null);
   const [queuedOffline, setQueuedOffline] = useState(false);
   const [result, setResult] = useState<{ score: number; completed: number } | null>(null);
+  const [payoffSnapshot, setPayoffSnapshot] = useState<Day7Snapshot>(day7Snapshot);
 
   const encouragement = useMemo(
     () => ENCOURAGEMENTS[Math.floor(Math.random() * ENCOURAGEMENTS.length)],
@@ -265,6 +267,13 @@ export function GuidedCheckin({
       });
       // Count this day toward baseline locally; server will confirm on sync.
       const completed = checkInsCompleted + (initialEntry ? 0 : 1);
+      setPayoffSnapshot(
+        foldTodayIntoDay7Snapshot(day7Snapshot, {
+          alreadyIncluded: Boolean(initialEntry),
+          sleepHours,
+          sleepQuality,
+        }),
+      );
       setResult({ score: localScore, completed });
     };
 
@@ -287,6 +296,17 @@ export function GuidedCheckin({
         }
         const completed = checkInsCompleted + (res?.created ? 1 : 0);
         setQueuedOffline(false);
+        try {
+          setPayoffSnapshot(await getWeekSleepSnapshot());
+        } catch {
+          setPayoffSnapshot(
+            foldTodayIntoDay7Snapshot(day7Snapshot, {
+              alreadyIncluded: Boolean(initialEntry),
+              sleepHours,
+              sleepQuality,
+            }),
+          );
+        }
         setResult({ score: res!.score!, completed });
       } catch (err) {
         if (isOfflineOrNetworkFailure(err)) {
@@ -309,20 +329,6 @@ export function GuidedCheckin({
     const consistency = computeConsistency(datesForConsistency, today);
     const cardNames = cards.map(checkInCardLabel);
     const justReached = path.justReached;
-    const payoffSnapshot: Day7Snapshot =
-      justReached === 7
-        ? {
-            checkInsThisWeek: Math.max(
-              day7Snapshot.checkInsThisWeek,
-              // Include today once the check-in is complete.
-              day7Snapshot.checkInsThisWeek + (initialEntry ? 0 : 1),
-            ),
-            avgSleepHours:
-              sleepHours ?? day7Snapshot.avgSleepHours,
-            avgSleepQuality:
-              sleepQuality ?? day7Snapshot.avgSleepQuality,
-          }
-        : day7Snapshot;
     const reachedContent =
       justReached != null
         ? milestoneContent(

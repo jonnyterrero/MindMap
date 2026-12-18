@@ -22,7 +22,9 @@ import {
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-const MAX_USERS_PER_RUN = 300;
+const PAGE_SIZE = 200;
+/** Safety ceiling so a runaway cohort cannot exceed maxDuration. */
+const MAX_USERS_PER_RUN = 5_000;
 
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET;
@@ -54,17 +56,11 @@ export async function GET(request: Request) {
   const appOrigin =
     (await getAppOrigin()) || "https://getmindmapplus.app";
 
-  const { data: optedIn, error: optErr } = await supabase
-    .from("user_privacy_settings")
-    .select("user_id")
-    .eq("email_notifications_opt_in", true)
-    .limit(MAX_USERS_PER_RUN);
-
-  if (optErr) {
-    return NextResponse.json({ error: optErr.message }, { status: 500 });
+  const listed = await listOptedInUserIds(supabase);
+  if ("error" in listed) {
+    return NextResponse.json({ error: listed.error }, { status: 500 });
   }
-
-  const userIds = (optedIn ?? []).map((r) => r.user_id as string);
+  const userIds = listed.userIds;
   let lapseSent = 0;
   let weeklySent = 0;
   let skipped = 0;
@@ -209,6 +205,27 @@ export async function GET(request: Request) {
 }
 
 type ServiceClient = Awaited<ReturnType<typeof createServiceClient>>;
+
+async function listOptedInUserIds(
+  supabase: ServiceClient,
+): Promise<{ userIds: string[] } | { error: string }> {
+  const userIds: string[] = [];
+  let from = 0;
+  for (;;) {
+    const { data, error } = await supabase
+      .from("user_privacy_settings")
+      .select("user_id")
+      .eq("email_notifications_opt_in", true)
+      .order("user_id", { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) return { error: error.message };
+    const page = (data ?? []).map((r) => r.user_id as string);
+    userIds.push(...page);
+    if (page.length < PAGE_SIZE || userIds.length >= MAX_USERS_PER_RUN) break;
+    from += PAGE_SIZE;
+  }
+  return { userIds: userIds.slice(0, MAX_USERS_PER_RUN) };
+}
 
 /**
  * Insert log row first (unique index = send-once). Only send if insert wins.

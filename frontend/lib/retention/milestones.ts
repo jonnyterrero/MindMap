@@ -22,6 +22,61 @@ export interface Day7Snapshot {
   checkInsThisWeek: number;
   avgSleepHours: number | null;
   avgSleepQuality: number | null;
+  /** Sum/count so today's answers can be folded in without replacing the average. */
+  sleepHoursSum?: number;
+  sleepHoursCount?: number;
+  sleepQualitySum?: number;
+  sleepQualityCount?: number;
+}
+
+/**
+ * Fold today's sleep answers into a pre-save week snapshot.
+ * Used on the offline payoff path when the server has not yet stored today.
+ */
+export function foldTodayIntoDay7Snapshot(
+  snapshot: Day7Snapshot,
+  today: {
+    alreadyIncluded: boolean;
+    sleepHours: number | null;
+    sleepQuality: number | null;
+  },
+): Day7Snapshot {
+  if (today.alreadyIncluded) return snapshot;
+
+  let sleepHoursSum = snapshot.sleepHoursSum ?? 0;
+  let sleepHoursCount = snapshot.sleepHoursCount ?? 0;
+  let sleepQualitySum = snapshot.sleepQualitySum ?? 0;
+  let sleepQualityCount = snapshot.sleepQualityCount ?? 0;
+
+  // Reconstruct sums from averages when the loader omitted them.
+  if (snapshot.sleepHoursCount == null && snapshot.avgSleepHours != null) {
+    sleepHoursCount = snapshot.checkInsThisWeek;
+    sleepHoursSum = snapshot.avgSleepHours * sleepHoursCount;
+  }
+  if (snapshot.sleepQualityCount == null && snapshot.avgSleepQuality != null) {
+    sleepQualityCount = snapshot.checkInsThisWeek;
+    sleepQualitySum = snapshot.avgSleepQuality * sleepQualityCount;
+  }
+
+  if (today.sleepHours != null && Number.isFinite(today.sleepHours)) {
+    sleepHoursSum += today.sleepHours;
+    sleepHoursCount += 1;
+  }
+  if (today.sleepQuality != null && Number.isFinite(today.sleepQuality)) {
+    sleepQualitySum += today.sleepQuality;
+    sleepQualityCount += 1;
+  }
+
+  return {
+    checkInsThisWeek: snapshot.checkInsThisWeek + 1,
+    avgSleepHours: sleepHoursCount > 0 ? sleepHoursSum / sleepHoursCount : null,
+    avgSleepQuality:
+      sleepQualityCount > 0 ? sleepQualitySum / sleepQualityCount : null,
+    sleepHoursSum,
+    sleepHoursCount,
+    sleepQualitySum,
+    sleepQualityCount,
+  };
 }
 
 export interface MilestoneContent {
@@ -80,6 +135,69 @@ export function day7SnapshotBody(snapshot: Day7Snapshot): string {
     `Average sleep: ${hours}, quality ${quality}. ` +
     `This is ${SNAPSHOT_DISCLAIMER}.`
   );
+}
+
+/** Prospective copy for a milestone the user has not reached yet. */
+export function upcomingMilestoneContent(day: MilestoneDay): MilestoneContent {
+  const pathLabel = `Day ${day}`;
+  switch (day) {
+    case 1:
+      return {
+        day,
+        pathLabel,
+        title: "Ready for Day 1",
+        body: "Complete today's check-in to start your baseline.",
+        kind: "baseline",
+      };
+    case 3:
+      return {
+        day,
+        pathLabel,
+        title: "Next: Day 3",
+        body: "A few more check-ins and you'll see a brief rhythm note.",
+        kind: "baseline",
+      };
+    case 7:
+      return {
+        day,
+        pathLabel,
+        title: "Next: Day 7",
+        body: "Keep checking in — a weekly look at what you logged unlocks at Day 7.",
+        kind: "baseline",
+      };
+    case 10:
+      return {
+        day,
+        pathLabel,
+        title: "Next: Day 10",
+        body: "Your Baseline Report unlocks after ten check-ins.",
+        kind: "baseline",
+      };
+    case 14:
+      return {
+        day,
+        pathLabel,
+        title: "Next: Day 14",
+        body: "Keep checking in at your own pace.",
+        kind: "post_baseline",
+      };
+    case 20:
+      return {
+        day,
+        pathLabel,
+        title: "Next: Day 20",
+        body: "Your reports stay ready as you keep logging days.",
+        kind: "post_baseline",
+      };
+    case 30:
+      return {
+        day,
+        pathLabel,
+        title: "Next: Day 30",
+        body: "Thirty check-ins marks a full guided-plan stretch.",
+        kind: "post_baseline",
+      };
+  }
 }
 
 export function milestoneContent(

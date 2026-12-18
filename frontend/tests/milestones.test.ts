@@ -2,9 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   day7SnapshotBody,
+  foldTodayIntoDay7Snapshot,
   getMilestonePathState,
   isMilestoneDay,
   milestoneContent,
+  upcomingMilestoneContent,
   SNAPSHOT_DISCLAIMER,
 } from "../lib/retention/milestones";
 
@@ -66,4 +68,40 @@ test("path names next milestone and marks post-baseline markers", () => {
   assert.equal(mid.baselineUnlocked, true);
   assert.equal(mid.nextMilestone, 14);
   assert.ok(mid.steps.some((s) => s.day === 14 && s.kind === "post_baseline"));
+});
+
+test("upcoming copy never claims a milestone is already complete", () => {
+  const upcoming = upcomingMilestoneContent(1);
+  assert.match(upcoming.title, /Ready for Day 1/i);
+  assert.doesNotMatch(`${upcoming.title} ${upcoming.body}`, /has started|Day 1 is complete/i);
+  assert.doesNotMatch(
+    `${upcomingMilestoneContent(10).title} ${upcomingMilestoneContent(10).body}`,
+    /Baseline Report is ready/i,
+  );
+  assert.doesNotMatch(
+    upcomingMilestoneContent(3).title,
+    /You've checked in 3 days/,
+  );
+});
+
+test("foldTodayIntoDay7Snapshot averages today's sleep with prior days", () => {
+  const prior = {
+    checkInsThisWeek: 6,
+    avgSleepHours: 8,
+    avgSleepQuality: 4,
+    sleepHoursSum: 48,
+    sleepHoursCount: 6,
+    sleepQualitySum: 24,
+    sleepQualityCount: 6,
+  };
+  const folded = foldTodayIntoDay7Snapshot(prior, {
+    alreadyIncluded: false,
+    sleepHours: 4,
+    sleepQuality: 2,
+  });
+  assert.equal(folded.checkInsThisWeek, 7);
+  assert.ok(folded.avgSleepHours != null);
+  assert.ok(Math.abs(folded.avgSleepHours - 52 / 7) < 1e-9);
+  assert.ok(folded.avgSleepQuality != null);
+  assert.ok(Math.abs(folded.avgSleepQuality - 26 / 7) < 1e-9);
 });
