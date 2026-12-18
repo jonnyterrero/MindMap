@@ -4,6 +4,8 @@ import { useEffect, useState, useTransition } from "react";
 import {
   createReminder,
   deleteReminder,
+  getEmailNotificationsOptIn,
+  setEmailNotificationsOptIn,
   setReminderActive,
   updateReminder,
   type ReminderType,
@@ -53,6 +55,7 @@ export function ReminderSettings({ reminders: initial }: { reminders: ReminderRo
   const [isNative, setIsNative] = useState(false);
   const [pushOptIn, setPushOptIn] = useState(false);
   const [hasPushToken, setHasPushToken] = useState(false);
+  const [emailOptIn, setEmailOptIn] = useState(false);
 
   // Capacitor detection must run client-side after hydration.
   useEffect(() => {
@@ -60,8 +63,20 @@ export function ReminderSettings({ reminders: initial }: { reminders: ReminderRo
     void (async () => {
       setPushOptIn(await getPushNotificationOptIn());
       setHasPushToken(await hasActivePushToken());
+      setEmailOptIn(await getEmailNotificationsOptIn());
     })();
   }, []);
+
+  function handleEmailOptIn(next: boolean) {
+    startTransition(async () => {
+      const result = await setEmailNotificationsOptIn(next);
+      if ("error" in result) {
+        setErr(result.error);
+        return;
+      }
+      setEmailOptIn(next);
+    });
+  }
 
   /** Refresh token only when account opt-in is already true. */
   async function refreshPushTokenIfOptedIn(): Promise<{
@@ -235,6 +250,21 @@ export function ReminderSettings({ reminders: initial }: { reminders: ReminderRo
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        <div className="flex items-center justify-between gap-3 rounded-md border p-3">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">Email reminders</p>
+            <p className="text-xs text-muted-foreground">
+              Occasional check-in nudges and a weekly in-app note link.
+              We never include how you&apos;re feeling, scores, or journal text.
+            </p>
+          </div>
+          <Switch
+            checked={emailOptIn}
+            onCheckedChange={handleEmailOptIn}
+            disabled={isPending}
+            aria-label="Enable email reminders"
+          />
+        </div>
         {!isNative && (
           <div className="flex items-start gap-2 rounded-md bg-muted/60 p-3 text-sm text-muted-foreground">
             <Smartphone className="h-4 w-4 mt-0.5 shrink-0" />
