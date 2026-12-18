@@ -221,7 +221,70 @@ export async function submitInsightFeedback(
   return { success: true };
 }
 
-/** The caller's existing feedback, keyed by insight id (for initial UI state). */
+/**
+ * Thumbs on a clinician-summary personal pattern / shift.
+ * Stores only a non-PHI item key in `insight_type` (e.g. `ml_pp:…` / `ml_shift:…`).
+ * Reuses `mindmap_insight_feedback` via a `custom` mindmap_insights stub (no migration).
+ */
+export async function submitSummaryItemFeedback(
+  itemKey: string,
+  helpful: boolean,
+): Promise<{ error: string } | { success: true }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Not authenticated" };
+
+  // Strict allowlist — never accept free-text / notes as keys.
+  if (!/^ml_(pp|shift):[a-z0-9_.:-]+$/i.test(itemKey) || itemKey.length > 120) {
+    return { error: "Invalid feedback key" };
+  }
+
+  // Find an existing stub for this item key (signals.item_key), else create one.
+  const { data: existing } = await supabase
+    .from("mindmap_insights")
+    .select("id, signals")
+    .eq("user_id", user.id)
+    .eq("insight_type", "custom")
+    .is("entry_id", null)
+    .limit(50);
+
+  type StubRow = { id: string; signals: { item_key?: string } | null };
+  const match = ((existing as StubRow[] | null) ?? []).find(
+    (row) => row.signals?.item_key === itemKey,
+  );
+
+  let insightId = match?.id;
+  if (!insightId) {
+    const { data: created, error: createErr } = await supabase
+      .from("mindmap_insights")
+      .insert({
+        user_id: user.id,
+        entry_id: null,
+        insight_type: "custom",
+        risk_level: "unknown",
+        score: null,
+        reasons: [],
+        signals: { item_key: itemKey, source: "ml_summary" },
+        summary: itemKey,
+        recommendation: null,
+      })
+      .select("id")
+      .single();
+    if (createErr || !created) {
+      return { error: createErr?.message ?? "Could not create feedback stub" };
+    }
+    insightId = created.id as string;
+  }
+
+  return submitInsightFeedback(insightId, itemKey, helpful);
+}
+
+/**
+ * The caller's existing feedback.
+ * Keys: insight UUID (rule insights) AND non-PHI `ml_pp:` / `ml_shift:` item keys.
+ */
 export async function getMyInsightFeedback(): Promise<Record<string, boolean>> {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -229,10 +292,16 @@ export async function getMyInsightFeedback(): Promise<Record<string, boolean>> {
 
   const { data } = await supabase
     .from("mindmap_insight_feedback")
-    .select("insight_id, helpful")
+    .select("insight_id, insight_type, helpful")
     .eq("user_id", user.id);
 
   const map: Record<string, boolean> = {};
-  for (const row of data ?? []) map[row.insight_id as string] = row.helpful as boolean;
+  for (const row of data ?? []) {
+    map[row.insight_id as string] = row.helpful as boolean;
+    const t = row.insight_type as string;
+    if (t.startsWith("ml_pp:") || t.startsWith("ml_shift:")) {
+      map[t] = row.helpful as boolean;
+    }
+  }
   return map;
 }

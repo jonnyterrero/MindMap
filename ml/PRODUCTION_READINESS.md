@@ -19,7 +19,10 @@ volumes the honest product is descriptive (Tier-0), not predictive.
 - [x] Output gate on every string (`safety/gate`); banned diagnostic/medical/causal phrasing blocked.
       Personal pattern / shift strings that fail the gate are **dropped**, never rewritten.
 - [x] Crisis routing: PHQ-9 item-9 flag + keyword detection (`safety/crisis`) → resources;
-      `personal_patterns` and `shifts` are forced empty when `crisis` is set.
+      `personal_patterns` and `shifts` are forced empty when `crisis` is set;
+      optional `weekly_trend` is omitted under crisis.
+- [x] Batch observability: structured `BATCH_HEALTH` stats + `--check-config` preflight
+      (flags anon/JWT keys without printing secrets).
 
 ## Data & provenance
 - [x] Data dictionary + label definitions + lineage (DATA_DICTIONARY, LABELS_AND_INSTRUMENTS).

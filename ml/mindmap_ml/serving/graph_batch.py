@@ -23,6 +23,7 @@ import argparse
 import hashlib
 import json
 import os
+import sys
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -146,8 +147,30 @@ def main() -> None:
     ap.add_argument("--synthetic", action="store_true", help="use synthetic journal text instead of Supabase")
     ap.add_argument("--all", action="store_true", help="rebuild every entry (ignore content_sha skip)")
     ap.add_argument("--llm", action="store_true", help="use the Anthropic extractor + grounder (needs key)")
+    ap.add_argument(
+        "--check-config",
+        action="store_true",
+        help="preflight: validate Supabase URL/key shape without printing secrets; exit 0/1",
+    )
+    ap.add_argument(
+        "--health-artifact",
+        default="batch-health-graph.json",
+        help="write structured batch health JSON (+ .md) to this path",
+    )
     args = ap.parse_args()
 
+    from .batch_health import emit_batch_health, new_stats
+    from .config_check import check_supabase_config, format_check_report
+
+    if args.check_config:
+        if args.synthetic:
+            print("config check skipped for --synthetic (no Supabase credentials required)")
+            raise SystemExit(0)
+        result = check_supabase_config()
+        print(format_check_report(result))
+        raise SystemExit(0 if result.ok else 1)
+
+    stats = new_stats("graph_batch", dry_run=args.dry_run, synthetic=args.synthetic)
     extractor_client: LLMClient | None = None
     entailment: Entailment | None = None
     if args.llm:
@@ -157,52 +180,73 @@ def main() -> None:
         extractor_client = AnthropicExtractor()
         entailment = make_entailment(prefer_llm=True)
 
-    if args.synthetic:
-        journal = pd.DataFrame(
-            [
-                {"id": "00000000-0000-0000-0000-000000000001", "user_id": "synthetic-user",
-                 "entry_date": "2026-01-01",
-                 "content": "I was anxious about work and I slept badly. My migraine came back because I only slept three hours."},
-                {"id": "00000000-0000-0000-0000-000000000002", "user_id": "synthetic-user",
-                 "entry_date": "2026-01-02",
-                 "content": "Felt calmer today after a walk outside. Work is still a black hole swallowing my time."},
-            ]
+    try:
+        if args.synthetic:
+            journal = pd.DataFrame(
+                [
+                    {"id": "00000000-0000-0000-0000-000000000001", "user_id": "synthetic-user",
+                     "entry_date": "2026-01-01",
+                     "content": "I was anxious about work and I slept badly. My migraine came back because I only slept three hours."},
+                    {"id": "00000000-0000-0000-0000-000000000002", "user_id": "synthetic-user",
+                     "entry_date": "2026-01-02",
+                     "content": "Felt calmer today after a walk outside. Work is still a black hole swallowing my time."},
+                ]
+            )
+            sink = None
+            existing: dict[str, str] = {}
+        else:
+            cfg = check_supabase_config()
+            if not cfg.ok:
+                print(format_check_report(cfg), file=sys.stderr)
+                stats.errors.append("misconfigured_supabase_credentials")
+                emit_batch_health(stats, artifact_path=args.health_artifact)
+                raise SystemExit(2)
+
+            from .supabase_io import (
+                SupabaseGraphSink,
+                get_client,
+                read_graph_shas,
+                read_journal_entries,
+            )
+
+            client = get_client()
+            # Incremental by default: pull only entries updated within the lookback
+            # window (bounds plaintext exposure from the decrypt endpoint; the
+            # content_sha skip below still dedups unchanged entries). --all pulls the
+            # full history, which is also what a first-run backfill needs.
+            since = None if args.all else _lookback_since()
+            journal = read_journal_entries(client, since=since)
+            existing = {} if args.all else read_graph_shas(client)
+            sink = None if args.dry_run else SupabaseGraphSink(client)
+
+        stats.users_scanned = int(journal[USER_COL].nunique()) if not journal.empty else 0
+        rows = run_graph_batch(
+            journal,
+            existing_shas=existing,
+            extractor_client=extractor_client,
+            entailment=entailment,
+            dry_run=args.dry_run,
+            sink=sink,
         )
-        sink = None
-        existing: dict[str, str] = {}
+        stats.rows_built = len(rows)
+        stats.abstained = sum(1 for r in rows if r["abstained"])
+        stats.rows_written = 0 if (args.dry_run or sink is None) else len(rows)
+        # Graph batch has no 10-day eligibility concept; leave eligible at 0.
+        n_abstained = stats.abstained
+        n_users = stats.users_scanned
+        print(f"built {len(rows)} mindmaps ({n_abstained} abstained) for {n_users} users")
+        if args.dry_run:
+            for r in rows[:3]:
+                print(json.dumps(r)[:600])
+            print("(dry-run: nothing written)")
+    except SystemExit:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        stats.errors.append(f"batch_failed:{type(exc).__name__}")
+        emit_batch_health(stats, artifact_path=args.health_artifact)
+        raise
     else:
-        from .supabase_io import (
-            SupabaseGraphSink,
-            get_client,
-            read_graph_shas,
-            read_journal_entries,
-        )
-
-        client = get_client()
-        # Incremental by default: pull only entries updated within the lookback
-        # window (bounds plaintext exposure from the decrypt endpoint; the
-        # content_sha skip below still dedups unchanged entries). --all pulls the
-        # full history, which is also what a first-run backfill needs.
-        since = None if args.all else _lookback_since()
-        journal = read_journal_entries(client, since=since)
-        existing = {} if args.all else read_graph_shas(client)
-        sink = None if args.dry_run else SupabaseGraphSink(client)
-
-    rows = run_graph_batch(
-        journal,
-        existing_shas=existing,
-        extractor_client=extractor_client,
-        entailment=entailment,
-        dry_run=args.dry_run,
-        sink=sink,
-    )
-    n_abstained = sum(1 for r in rows if r["abstained"])
-    n_users = journal[USER_COL].nunique() if not journal.empty else 0
-    print(f"built {len(rows)} mindmaps ({n_abstained} abstained) for {n_users} users")
-    if args.dry_run:
-        for r in rows[:3]:
-            print(json.dumps(r)[:600])
-        print("(dry-run: nothing written)")
+        emit_batch_health(stats, artifact_path=args.health_artifact)
 
 
 if __name__ == "__main__":

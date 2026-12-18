@@ -26,6 +26,7 @@ from ..insights.descriptive import Condition, conditional_rate, trend
 from ..insights.naive_forecast import next_event_probability
 from ..insights.patterns import PersonalPattern, personal_patterns
 from ..insights.shifts import Shift, detect_shifts
+from ..insights.weekly_trend import WeeklyTrend, weekly_trend
 from ..labels.instruments import Gad7Result, Phq9Result
 from ..safety.crisis import CRISIS_RESOURCES, crisis_header, detect_crisis
 from ..safety.gate import check_output
@@ -61,10 +62,14 @@ def _gate(text: str, *, is_risk_claim: bool = True) -> str:
     return res.text if res.allowed and res.text else (res.safe_text or text)
 
 
-def _gate_or_drop(text: str) -> str | None:
+def _gate_or_drop(text: str, *, drops: list[int] | None = None) -> str | None:
     """For personal_patterns / shifts: drop blocked strings rather than rewrite."""
     res = check_output(text, is_risk_claim=True)
-    return text if res.allowed else None
+    if res.allowed:
+        return text
+    if drops is not None:
+        drops[0] += 1
+    return None
 
 
 @dataclass
@@ -84,17 +89,25 @@ class ClinicianSummary:
     detected_patterns: list[GroundedPattern] = field(default_factory=list)
     personal_patterns: list[PersonalPattern] = field(default_factory=list)
     shifts: list[Shift] = field(default_factory=list)
+    weekly_trend: WeeklyTrend | None = None
     watch_items: list[dict[str, Any]] = field(default_factory=list)
     instruments: dict[str, Any] = field(default_factory=dict)
     safety_flags: list[str] = field(default_factory=list)
     crisis: dict[str, Any] | None = None
     disclaimers: list[str] = field(default_factory=lambda: list(_DISCLAIMERS))
+    # Batch observability only — stripped from to_dict() so it never lands in DB.
+    safety_gate_drops: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
+        d.pop("safety_gate_drops", None)
         d["detected_patterns"] = [asdict(p) for p in self.detected_patterns]
         d["personal_patterns"] = [p.to_dict() for p in self.personal_patterns]
         d["shifts"] = [s.to_dict() for s in self.shifts]
+        if self.weekly_trend is not None:
+            d["weekly_trend"] = self.weekly_trend.to_dict()
+        else:
+            d.pop("weekly_trend", None)
         return d
 
 
@@ -191,13 +204,15 @@ def build_clinician_summary(
     # Days 7–9: trajectories + "Day N of 10" countdown only (no scored patterns/shifts).
     personal: list[PersonalPattern] = []
     shifts: list[Shift] = []
+    wt: WeeklyTrend | None = None
     detected: list[GroundedPattern] = []
     watch: list[dict[str, Any]] = []
+    drops = [0]
 
-    # Crisis routing comes first: suppress personal_patterns and shifts entirely.
+    # Crisis routing comes first: suppress personal_patterns, shifts, weekly_trend.
     if crisis is None and readiness["ready"]:
         for p in personal_patterns(daily):
-            gated = _gate_or_drop(p.statement)
+            gated = _gate_or_drop(p.statement, drops=drops)
             if gated is None:
                 continue
             personal.append(
@@ -213,7 +228,7 @@ def build_clinician_summary(
                 )
             )
         for s in detect_shifts(daily):
-            gated = _gate_or_drop(s.statement)
+            gated = _gate_or_drop(s.statement, drops=drops)
             if gated is None:
                 continue
             shifts.append(
@@ -226,6 +241,8 @@ def build_clinician_summary(
                     baseline_median=s.baseline_median,
                 )
             )
+        # Days 10–30+ weekly descriptive comparison (data-only payload field).
+        wt = weekly_trend(daily)
 
     # Legacy evidence-grounded patterns + forecasts: still gated at ~30 logged days.
     legacy_ready = stats.logged_days >= min_days
@@ -258,6 +275,6 @@ def build_clinician_summary(
         user_id=stats.user_id, date_range=date_range, abstained=False,
         completeness=completeness, readiness=readiness, trajectories=trajectories,
         detected_patterns=detected, personal_patterns=personal, shifts=shifts,
-        watch_items=watch, instruments=instruments,
-        safety_flags=safety_flags, crisis=crisis,
+        weekly_trend=wt, watch_items=watch, instruments=instruments,
+        safety_flags=safety_flags, crisis=crisis, safety_gate_drops=drops[0],
     )
