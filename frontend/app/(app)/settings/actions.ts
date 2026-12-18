@@ -6,6 +6,11 @@ import { geocodeCity, fetchDailyWeather, fetchAirQuality } from "@/lib/weather";
 import { APP_THEME_IDS } from "@/lib/themes";
 import { userCalendarDate } from "@/lib/user-local-today";
 import { resolveAnalyticsOptIn } from "@/lib/analytics-consent";
+import {
+  ML_TRAINING_CONSENT_TYPE,
+  buildMlTrainingConsentRecord,
+  resolveMlTrainingOptIn,
+} from "@/lib/ml-training-consent";
 
 export async function getProfile() {
   const supabase = await createClient();
@@ -78,6 +83,62 @@ export async function updateAnalyticsPreference(enabled: boolean) {
       { onConflict: "user_id" },
     );
   if (error) return { error: error.message };
+
+  revalidatePath("/settings");
+  return { success: true };
+}
+
+/** Current ML-training opt-in (default false). Privacy setting wins over consent log. */
+export async function getMlTrainingPreference(): Promise<boolean> {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return false;
+
+  const { data: preference, error: preferenceError } = await supabase
+    .from("user_privacy_settings")
+    .select("ml_training_opt_in")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (preferenceError) return false;
+
+  let consent = null;
+  if (!preference) {
+    const result = await supabase
+      .from("consent_records")
+      .select("consent_given")
+      .eq("user_id", user.id)
+      .eq("consent_type", ML_TRAINING_CONSENT_TYPE)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (!result.error) consent = result.data;
+  }
+
+  return resolveMlTrainingOptIn(preference, consent);
+}
+
+/**
+ * Opt in or revoke ML-training consent. Updates the mutable privacy toggle and
+ * appends an immutable consent_records audit row. Does not affect core features.
+ */
+export async function updateMlTrainingPreference(enabled: boolean) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { error: "Not authenticated" };
+
+  const { error: preferenceError } = await supabase
+    .from("user_privacy_settings")
+    .upsert(
+      { user_id: user.id, ml_training_opt_in: enabled },
+      { onConflict: "user_id" },
+    );
+  if (preferenceError) return { error: preferenceError.message };
+
+  const { error: consentError } = await supabase
+    .from("consent_records")
+    .insert(buildMlTrainingConsentRecord(user.id, enabled));
+  if (consentError) return { error: consentError.message };
 
   revalidatePath("/settings");
   return { success: true };
