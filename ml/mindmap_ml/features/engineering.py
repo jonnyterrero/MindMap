@@ -1,19 +1,21 @@
 """Pure feature transforms. No I/O, deterministic.
 
-Operates on the **daily frame**: one row per *logged* (user, entry_date),
-sorted ascending. Temporal features (lags, rolling, deltas) are computed over
-each user's logged entries in order — the same row-based windowing the app's TS
-engines use (``entries.slice(0, 7)`` = last 7 logged entries), not a calendar
-reindex. Missingness flags capture fields a user left blank on a logged day.
+``build_features`` operates on the caller's row order (historically logged-only).
+Forward labels: prefer ``add_calendar_forward_labels`` (calendar day ``t+k``;
+``NaN`` when that day was not logged). ``add_forward_labels`` remains for
+back-compat tests but is deprecated.
 
 Everything here is referentially transparent: same input frame → same output.
 """
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pandas as pd
 
+from .calendar import to_daily_calendar
 from .spec import DEFAULT_SPEC, FeatureSpec
 
 USER_COL = "user_id"
@@ -98,10 +100,17 @@ def _label_conditions(df: pd.DataFrame) -> dict[str, pd.Series]:
 
 
 def add_forward_labels(df: pd.DataFrame, horizon: int = 1) -> pd.DataFrame:
-    """Append binary forward labels: did the condition occur in the next
-    ``horizon`` logged entries? The final ``horizon`` rows per user have no full
-    forward window and get ``NaN`` (excluded from eval).
+    """Deprecated: next-**logged-entry** labels (not calendar-correct).
+
+    Prefer :func:`add_calendar_forward_labels`. Kept so existing unit tests of
+    the logged-row semantics still pass.
     """
+    warnings.warn(
+        "add_forward_labels is deprecated; use add_calendar_forward_labels "
+        "for calendar-correct next-day targets.",
+        DeprecationWarning,
+        stacklevel=2,
+    )
     if horizon < 1:
         raise ValueError("horizon must be >= 1")
     out = _sorted(df)
@@ -123,3 +132,48 @@ def add_forward_labels(df: pd.DataFrame, horizon: int = 1) -> pd.DataFrame:
         out[name] = lab.to_numpy()
 
     return out
+
+
+def add_calendar_forward_labels(df: pd.DataFrame, horizon: int = 1) -> pd.DataFrame:
+    """Append binary forward labels aligned on calendar day ``t + horizon``.
+
+    Labels are computed on a continuous calendar so a missing next day is
+    ``NaN`` (never a negative outcome). The returned frame keeps the caller's
+    logged-row spacing so ``build_features`` (logged-row lags) stays consistent
+    between training and inference. If the input already has a ``logged`` flag,
+    calendar rows are retained.
+    """
+    if horizon < 1:
+        raise ValueError("horizon must be >= 1")
+
+    original = _sorted(df)
+    keep_calendar_rows = "logged" in original.columns
+    cal = original if keep_calendar_rows else to_daily_calendar(original)
+
+    # Conditions only hold on logged days; unlogged days contribute NaN.
+    logged = (
+        cal["logged"].fillna(False).astype(bool)
+        if "logged" in cal.columns
+        else pd.Series(True, index=cal.index)
+    )
+    raw_conds = _label_conditions(cal)
+    labeled_cal = cal.copy()
+    label_names: list[str] = []
+
+    for name, cond in raw_conds.items():
+        # True/False on logged days; NaN on gaps so a missing next day stays unknown.
+        day_val = pd.Series(np.where(logged, cond.astype(float), np.nan), index=cal.index)
+        future = day_val.groupby(cal[USER_COL], sort=False).shift(-horizon)
+        labeled_cal[name] = future.to_numpy()
+        label_names.append(name)
+
+    if keep_calendar_rows:
+        return labeled_cal
+
+    # Merge calendar-correct labels back onto the original logged rows only.
+    label_frame = labeled_cal[[USER_COL, DATE_COL, *label_names]].copy()
+    # Normalize dates for a stable merge.
+    label_frame[DATE_COL] = pd.to_datetime(label_frame[DATE_COL]).dt.date
+    out = original.copy()
+    out[DATE_COL] = pd.to_datetime(out[DATE_COL]).dt.date
+    return out.merge(label_frame, on=[USER_COL, DATE_COL], how="left")

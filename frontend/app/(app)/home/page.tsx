@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getHomeData } from "./actions";
 import { getTodayWeather } from "@/app/(app)/settings/actions";
 import { BASELINE_DAYS, getPlanProgress } from "@/lib/guided-plan";
+import { MilestonePath } from "@/components/retention/milestone-path";
 import { AirQualityCard } from "@/components/air-quality-card";
 import { MedicalDisclaimer } from "@/components/medical-disclaimer";
 import { Button } from "@/components/ui/button";
@@ -12,7 +13,6 @@ import {
   BarChart3,
   BookOpen,
   CheckCircle2,
-  Flame,
   Lightbulb,
   ListChecks,
   Pill,
@@ -30,10 +30,8 @@ const SECONDARY_LINKS = [
 ];
 
 export default async function HomePage() {
-  const [{ todayScore, todayDone, checkInsCompleted, streak, latestInsight }, weather] = await Promise.all([
-    getHomeData(),
-    getTodayWeather(),
-  ]);
+  const [{ todayScore, todayDone, checkInsCompleted, consistency, day7Snapshot, emailOptIn, latestInsight }, weather] =
+    await Promise.all([getHomeData(), getTodayWeather()]);
   const plan = getPlanProgress(checkInsCompleted);
   const phaseLength = plan.phaseRange[1] - plan.phaseRange[0] + 1;
 
@@ -121,14 +119,40 @@ export default async function HomePage() {
               {todayScore != null ? `${todayScore} today` : "Not yet today"}
             </CardTitle>
           </CardHeader>
-          <CardContent>
-            <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-              <Flame className={streak > 0 ? "h-4 w-4 text-orange-500" : "h-4 w-4"} />
-              {streak > 0 ? `${streak}-day streak` : "Start a streak today"}
+          <CardContent className="space-y-1">
+            <p className="text-sm text-foreground" data-testid="home-consistency-count">
+              {consistency.countLine}
+            </p>
+            <p className="text-xs text-muted-foreground" data-testid="home-consistency-status">
+              {consistency.statusLine}
             </p>
           </CardContent>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Your path</CardTitle>
+          <CardDescription>Day 1 · 3 · 7 · 10 baseline milestones</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <MilestonePath
+            checkInsCompleted={checkInsCompleted}
+            day7Snapshot={day7Snapshot}
+            showEmailOptIn
+            emailOptIn={emailOptIn}
+          />
+          {plan.isBaselineUnlocked && (
+            <Link
+              href="/reports"
+              className="inline-flex items-center gap-1 text-sm font-medium text-primary"
+              data-testid="home-reports-link"
+            >
+              View your reports <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          )}
+        </CardContent>
+      </Card>
 
       <AirQualityCard weather={weather} />
 

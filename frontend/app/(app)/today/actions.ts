@@ -10,9 +10,11 @@ import {
   baselineCompletedProps,
   checkinRetentionProps,
   checkinSavedProps,
+  milestoneReachedProps,
 } from "@/lib/analytics-events";
 import { captureServerEvent } from "@/lib/analytics-server";
-import { calendarDaysBetween } from "@/lib/local-date";
+import { addCalendarDays, calendarDaysBetween } from "@/lib/local-date";
+import { isMilestoneDay } from "@/lib/retention/milestones";
 import { userCalendarDate } from "@/lib/user-local-today";
 import { BASELINE_DAYS } from "@/lib/guided-plan";
 
@@ -283,6 +285,82 @@ export async function getCheckInCount(): Promise<number> {
   return count ?? 0;
 }
 
+/** Recent entry dates for the gentle 7-day consistency line (and Day-7 snapshot). */
+export async function getRecentEntryDatesForConsistency(): Promise<string[]> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return [];
+
+  const { data } = await supabase
+    .from("mindmap_entries")
+    .select("entry_date")
+    .eq("user_id", user.id)
+    .order("entry_date", { ascending: false })
+    .limit(30);
+
+  return (data ?? []).map((r) => r.entry_date as string);
+}
+
+export async function getWeekSleepSnapshot(): Promise<{
+  checkInsThisWeek: number;
+  avgSleepHours: number | null;
+  avgSleepQuality: number | null;
+  sleepHoursSum: number;
+  sleepHoursCount: number;
+  sleepQualitySum: number;
+  sleepQualityCount: number;
+}> {
+  const empty = {
+    checkInsThisWeek: 0,
+    avgSleepHours: null,
+    avgSleepQuality: null,
+    sleepHoursSum: 0,
+    sleepHoursCount: 0,
+    sleepQualitySum: 0,
+    sleepQualityCount: 0,
+  };
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return empty;
+
+  const today = await userCalendarDate(supabase, user.id);
+  const weekStart = addCalendarDays(today, -6);
+  const { data } = await supabase
+    .from("mindmap_entries")
+    .select("entry_date, sleep_minutes, sleep_quality")
+    .eq("user_id", user.id)
+    .gte("entry_date", weekStart)
+    .lte("entry_date", today);
+
+  const rows = data ?? [];
+  const sleepHours = rows
+    .map((r) =>
+      r.sleep_minutes != null ? (r.sleep_minutes as number) / 60 : null,
+    )
+    .filter((v): v is number => typeof v === "number");
+  const qualities = rows
+    .map((r) => r.sleep_quality as number | null)
+    .filter((v): v is number => typeof v === "number");
+
+  const sleepHoursSum = sleepHours.reduce((a, b) => a + b, 0);
+  const sleepQualitySum = qualities.reduce((a, b) => a + b, 0);
+  return {
+    checkInsThisWeek: rows.length,
+    avgSleepHours:
+      sleepHours.length > 0 ? sleepHoursSum / sleepHours.length : null,
+    avgSleepQuality:
+      qualities.length > 0 ? sleepQualitySum / qualities.length : null,
+    sleepHoursSum,
+    sleepHoursCount: sleepHours.length,
+    sleepQualitySum,
+    sleepQualityCount: qualities.length,
+  };
+}
+
 /**
  * Save the guided daily check-in, then compute and store the MindMap Score.
  * The score rewards tracking consistency only — it never reflects health.
@@ -408,6 +486,13 @@ export async function saveCheckIn(payload: EntryPayload, entryDate?: string) {
       user.id,
       AnalyticsEvent.BaselineCompleted,
       baselineCompletedProps(),
+    );
+  }
+  if (created && isMilestoneDay(total)) {
+    await captureServerEvent(
+      user.id,
+      AnalyticsEvent.MilestoneReached,
+      milestoneReachedProps(total),
     );
   }
 

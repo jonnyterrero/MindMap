@@ -54,6 +54,12 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  // 1e. One-click email unsubscribe is opened from mail clients with no
+  //     session. The route authenticates via a signed token in the query.
+  if (pathname === "/api/email/unsubscribe") {
+    return NextResponse.next();
+  }
+
   // 2. Other API routes get no blanket exemption: every remaining /api/**
   //    request falls through to the session check and returns 401 JSON
   //    (not an HTML redirect) when unauthenticated. Supabase's email/OAuth

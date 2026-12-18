@@ -22,8 +22,19 @@ from ..config import (
     CORR_STRENGTH_MODERATE,
     CORR_STRENGTH_STRONG,
 )
+from ..features.calendar import USER_COL, to_daily_calendar
 
 DATE_COL = "entry_date"
+
+
+def _calendar_frame(df: pd.DataFrame) -> pd.DataFrame:
+    """Ensure lag shifts are calendar days; gaps become NaN and drop out of pairs."""
+    if "logged" in df.columns:
+        return df.sort_values(DATE_COL) if DATE_COL in df.columns else df
+    work = df.copy()
+    if USER_COL not in work.columns:
+        work[USER_COL] = "_single"
+    return to_daily_calendar(work)
 
 # Same neutral metric set as the TS engine (direction described neutrally).
 METRICS: list[tuple[str, str]] = [
@@ -108,6 +119,7 @@ def compute_correlations(
     max_results: int = CORR_MAX_RESULTS,
 ) -> list[Correlation]:
     """Contemporaneous correlations (lag 0), strongest first."""
+    df = _calendar_frame(df)
     cols = [k for k, _ in METRICS if k in df.columns]
     results: list[Correlation] = []
     for i in range(len(cols)):
@@ -139,9 +151,12 @@ def compute_lagged_correlations(
     min_abs_r: float = CORR_MIN_ABS_R,
     max_results: int = CORR_MAX_RESULTS,
 ) -> list[Correlation]:
-    """Lead/lag correlations: A at t-k vs B at t (A leads B). Keeps the strongest
-    lag per ordered pair. Conservative thresholds; possible patterns only."""
-    df = df.sort_values(DATE_COL) if DATE_COL in df.columns else df
+    """Lead/lag correlations: A at calendar day t-k vs B at t (A leads B).
+
+    Gaps produce no pair (NaN → dropped). Keeps the strongest lag per ordered
+    pair. Conservative thresholds; possible patterns only.
+    """
+    df = _calendar_frame(df)
     cols = [k for k, _ in METRICS if k in df.columns]
     best: dict[tuple[str, str], Correlation] = {}
     for a in cols:

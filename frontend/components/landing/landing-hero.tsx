@@ -1,19 +1,25 @@
 import Link from "next/link";
 import { GlassButton, GlassPanel } from "@/components/glass";
+import { CheckInPreview } from "@/components/landing/check-in-preview";
+import {
+  getPrimarySignupCta,
+  getSecondaryInviteCta,
+} from "@/lib/open-beta-cta";
 import {
   ArrowRight,
   Moon,
   Activity,
   BookOpen,
+  Lock,
   TrendingUp,
 } from "lucide-react";
 
 const SIGNALS = [
   "Mood",
   "Sleep",
-  "Focus",
+  "Energy",
   "Routines",
-  "Medication",
+  "Focus",
   "Journaling",
   "Therapy",
   "Symptoms",
@@ -21,11 +27,21 @@ const SIGNALS = [
 ];
 
 /**
- * Landing hero. CTAs adapt to auth state:
- *  - signed out → Create account / See how it works
- *  - signed in  → Continue where you left off / Go to today's check-in
+ * Landing hero. CTAs adapt to auth state and INVITE_GATE_ENABLED:
+ *  - open beta (gate off) → Start free beta → /signup
+ *  - invite gate on → Join waitlist + Have an invite?
+ *  - signed in → Continue / today's check-in
  */
-export function LandingHero({ signedIn }: { signedIn: boolean }) {
+export function LandingHero({
+  signedIn,
+  inviteGateEnabled,
+}: {
+  signedIn: boolean;
+  inviteGateEnabled: boolean;
+}) {
+  const primary = getPrimarySignupCta(inviteGateEnabled);
+  const secondary = getSecondaryInviteCta(inviteGateEnabled);
+
   return (
     <section className="relative overflow-hidden">
       {/* Soft gradient accent behind the hero (never behind body text). */}
@@ -42,12 +58,12 @@ export function LandingHero({ signedIn }: { signedIn: boolean }) {
           <h1 className="text-balance text-4xl font-bold leading-tight tracking-tight sm:text-5xl font-[family-name:var(--font-space-grotesk)]">
             {signedIn
               ? "Welcome back. Pick up where you left off."
-              : "Notice your patterns in mood, sleep, and migraines."}
+              : "A calm check-in under 90 seconds. Spot your own patterns in mood, sleep, energy, and routines."}
           </h1>
           <p className="text-pretty text-base leading-relaxed text-muted-foreground sm:text-lg">
-            MindMap is a private space to log mood, sleep, focus, routines,
-            medication, journaling, therapy, symptoms, and environmental
-            signals — so possible patterns become easier to notice over time.
+            {signedIn
+              ? "Jump back into your private record — mood, sleep, routines, and notes that belong to you."
+              : "Build a 10-day baseline before personal insights unlock. MindMap is a self-tracking tool for wellness reflection — not medical advice or diagnosis."}
           </p>
 
           {/* Signal chips */}
@@ -78,17 +94,29 @@ export function LandingHero({ signedIn }: { signedIn: boolean }) {
             ) : (
               <>
                 <GlassButton asChild glow>
-                  <Link href="/waitlist">
-                    Join waitlist
+                  <Link href={primary.href}>
+                    {primary.label}
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                 </GlassButton>
-                <GlassButton asChild>
-                  <Link href="/signup">Have an invite?</Link>
-                </GlassButton>
+                {secondary ? (
+                  <GlassButton asChild>
+                    <Link href={secondary.href}>{secondary.label}</Link>
+                  </GlassButton>
+                ) : null}
               </>
             )}
           </div>
+
+          {!signedIn && (
+            <p className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-muted-foreground">
+              <Lock className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+              <span>
+                Journal entries encrypted (AES-256-GCM) · Export or delete
+                anytime
+              </span>
+            </p>
+          )}
 
           {!signedIn && (
             <p className="text-xs text-muted-foreground">
@@ -103,44 +131,56 @@ export function LandingHero({ signedIn }: { signedIn: boolean }) {
           )}
         </div>
 
-        {/* Liquid-glass app preview mockup */}
-        <div className="relative">
-          <GlassPanel className="p-5">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold">Today</p>
-              <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary">
-                Streak 12 days
-              </span>
-            </div>
-
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              <PreviewStat icon={TrendingUp} label="Mood" value="Steady" />
-              <PreviewStat icon={Moon} label="Sleep" value="7h 20m" />
-              <PreviewStat icon={Activity} label="Migraine" value="None" />
-              <PreviewStat icon={BookOpen} label="Journal" value="2 notes" />
-            </div>
-
-            <GlassPanel className="mt-4 p-4">
-              <p className="text-xs font-medium text-muted-foreground">
-                7-day mood trend
-              </p>
-              <div
-                className="mt-3 flex h-16 items-end gap-1.5"
-                aria-hidden="true"
-              >
-                {[40, 55, 48, 70, 62, 80, 72].map((h, i) => (
-                  <span
-                    key={i}
-                    style={{ height: `${h}%` }}
-                    className="flex-1 rounded-t-md bg-gradient-to-t from-primary/40 to-primary"
-                  />
-                ))}
-              </div>
-            </GlassPanel>
-          </GlassPanel>
-        </div>
+        {signedIn ? (
+          <StaticAppPreview />
+        ) : (
+          <CheckInPreview
+            primaryCtaLabel={primary.label}
+            primaryCtaHref={primary.href}
+          />
+        )}
       </div>
     </section>
+  );
+}
+
+function StaticAppPreview() {
+  return (
+    <div className="relative">
+      <GlassPanel className="p-5">
+        <div className="flex items-center justify-between">
+          <p className="text-sm font-semibold">Today</p>
+          <span className="rounded-full bg-primary/15 px-2.5 py-0.5 text-xs font-medium text-primary">
+            Streak 12 days
+          </span>
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <PreviewStat icon={TrendingUp} label="Mood" value="Steady" />
+          <PreviewStat icon={Moon} label="Sleep" value="7h 20m" />
+          <PreviewStat icon={Activity} label="Energy" value="Up" />
+          <PreviewStat icon={BookOpen} label="Journal" value="2 notes" />
+        </div>
+
+        <GlassPanel className="mt-4 p-4">
+          <p className="text-xs font-medium text-muted-foreground">
+            7-day mood trend
+          </p>
+          <div
+            className="mt-3 flex h-16 items-end gap-1.5"
+            aria-hidden="true"
+          >
+            {[40, 55, 48, 70, 62, 80, 72].map((h, i) => (
+              <span
+                key={i}
+                style={{ height: `${h}%` }}
+                className="flex-1 rounded-t-md bg-gradient-to-t from-primary/40 to-primary"
+              />
+            ))}
+          </div>
+        </GlassPanel>
+      </GlassPanel>
+    </div>
   );
 }
 

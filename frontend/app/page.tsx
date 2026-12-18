@@ -16,13 +16,19 @@ import {
   GaugeCircle,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase-server";
+import { isInviteGateEnabled } from "@/lib/invite-gate-flag";
+import {
+  getClosingCtaCopy,
+  getPrimarySignupCta,
+  getSecondaryInviteCta,
+} from "@/lib/open-beta-cta";
 import { GlassButton, GlassPanel } from "@/components/glass";
 import { LandingHero } from "@/components/landing/landing-hero";
 import { PublicFooter } from "@/components/landing/public-footer";
 
 const trustItems = [
-  { icon: Lock, label: "Private self-tracking" },
-  { icon: Sparkles, label: "Pattern discovery" },
+  { icon: Lock, label: "Journal entries encrypted (AES-256-GCM)" },
+  { icon: Download, label: "Export or delete anytime" },
   { icon: ShieldCheck, label: "Not medical advice" },
 ];
 
@@ -118,12 +124,15 @@ const DISCLAIMER_COPY =
 
 export default async function LandingPage() {
   // The landing page is the first page every visitor sees — including
-  // signed-in users. We only branch the CTAs based on auth state.
+  // signed-in users. CTAs branch on auth state and INVITE_GATE_ENABLED.
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   const signedIn = Boolean(user);
+  const inviteGateEnabled = isInviteGateEnabled();
+  const primaryCta = getPrimarySignupCta(inviteGateEnabled);
+  const secondaryCta = getSecondaryInviteCta(inviteGateEnabled);
 
   return (
     // No theme attribute or background here: <html> carries data-app-theme and
@@ -165,7 +174,7 @@ export default async function LandingPage() {
                   Sign in
                 </Link>
                 <GlassButton asChild glow className="min-h-11 px-4">
-                  <Link href="/waitlist">Join waitlist</Link>
+                  <Link href={primaryCta.href}>{primaryCta.label}</Link>
                 </GlassButton>
               </>
             )}
@@ -174,7 +183,10 @@ export default async function LandingPage() {
       </header>
 
       <main id="main-content" tabIndex={-1}>
-        <LandingHero signedIn={signedIn} />
+        <LandingHero
+          signedIn={signedIn}
+          inviteGateEnabled={inviteGateEnabled}
+        />
 
         {/* Trust strip */}
         <section className="container mx-auto max-w-5xl px-4 pb-4">
@@ -351,7 +363,7 @@ export default async function LandingPage() {
             <p className="max-w-xl text-pretty text-muted-foreground">
               {signedIn
                 ? "Jump back into your private record and log today's check-in."
-                : "Join the private beta waitlist, or create an account if you already have an invite. Your data stays private and is always yours."}
+                : getClosingCtaCopy(inviteGateEnabled)}
             </p>
             <div className="flex flex-col gap-3 sm:flex-row">
               {signedIn ? (
@@ -366,11 +378,13 @@ export default async function LandingPage() {
               ) : (
                 <>
                   <GlassButton asChild glow>
-                    <Link href="/waitlist">Join waitlist</Link>
+                    <Link href={primaryCta.href}>{primaryCta.label}</Link>
                   </GlassButton>
-                  <GlassButton asChild>
-                    <Link href="/signup">Have an invite?</Link>
-                  </GlassButton>
+                  {secondaryCta ? (
+                    <GlassButton asChild>
+                      <Link href={secondaryCta.href}>{secondaryCta.label}</Link>
+                    </GlassButton>
+                  ) : null}
                 </>
               )}
             </div>

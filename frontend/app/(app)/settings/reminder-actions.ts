@@ -3,6 +3,11 @@
 import { createClient } from "@/lib/supabase-server";
 import { revalidatePath } from "next/cache";
 import type { ReminderRow } from "@/lib/notifications";
+import {
+  AnalyticsEvent,
+  emailOptInChangedProps,
+} from "@/lib/analytics-events";
+import { captureServerEvent } from "@/lib/analytics-server";
 
 const REMINDER_TYPES = ["Medication", "Routine", "Therapy", "Journal", "Check-in", "Custom"] as const;
 export type ReminderType = (typeof REMINDER_TYPES)[number];
@@ -146,4 +151,50 @@ export async function updateReminder(input: {
 
   revalidatePath("/settings");
   return { reminders: await getReminders() };
+}
+
+/** Account-level email reminder opt-in (retention + scheduled reminders). */
+export async function setEmailNotificationsOptIn(
+  enabled: boolean,
+): Promise<{ error: string } | { success: true }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { error: "Not authenticated" };
+
+  const { error } = await supabase.from("user_privacy_settings").upsert(
+    {
+      user_id: user.id,
+      email_notifications_opt_in: enabled,
+    },
+    { onConflict: "user_id" },
+  );
+  if (error) return { error: error.message };
+
+  await captureServerEvent(
+    user.id,
+    AnalyticsEvent.EmailOptInChanged,
+    emailOptInChangedProps(enabled),
+  );
+
+  revalidatePath("/settings");
+  revalidatePath("/home");
+  return { success: true };
+}
+
+export async function getEmailNotificationsOptIn(): Promise<boolean> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return false;
+
+  const { data } = await supabase
+    .from("user_privacy_settings")
+    .select("email_notifications_opt_in")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  return data?.email_notifications_opt_in === true;
 }
