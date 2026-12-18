@@ -104,7 +104,11 @@ Deno.serve(async (req) => {
 
     // Owner-scoped tables first; child rows (meds / body / adherence) have no
     // user_id and must be filtered through those parents (service role bypasses RLS).
-    const [entries, journal, schedule, routines, therapy, goals, triggers, insights] =
+    // consent_records + user_privacy_settings are included so the user's own
+    // GDPR/CCPA export reflects optional consents (e.g. ml_training). This is
+    // NOT an ML training export — population training pipelines must still
+    // filter to users with an explicit ml_training opt-in.
+    const [entries, journal, schedule, routines, therapy, goals, triggers, insights, consents, privacy] =
       await Promise.all([
         dateFilter("mindmap_entries", "entry_date").order("entry_date", { ascending: true }),
         dateFilter("mindmap_journal_entries", "entry_date").order("entry_date", { ascending: true }),
@@ -114,6 +118,8 @@ Deno.serve(async (req) => {
         admin.from("mindmap_goals").select("*").eq("user_id", row.user_id),
         admin.from("mindmap_triggers").select("*").eq("user_id", row.user_id),
         admin.from("mindmap_insights").select("*").eq("user_id", row.user_id),
+        admin.from("consent_records").select("*").eq("user_id", row.user_id).order("created_at", { ascending: true }),
+        admin.from("user_privacy_settings").select("*").eq("user_id", row.user_id),
       ]);
 
     const entryIds = ((entries.data ?? []) as { id: string }[]).map((e) => e.id);
@@ -154,6 +160,8 @@ Deno.serve(async (req) => {
         triggers: triggers.data ?? [],
         insights: insights.data ?? [],
         body_sensations: body.data ?? [],
+        consent_records: consents.data ?? [],
+        user_privacy_settings: privacy.data ?? [],
       },
     };
 

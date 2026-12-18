@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { exportUserData, deleteAccount } from "./data-privacy-actions";
-import { updateAnalyticsPreference } from "./actions";
+import { updateAnalyticsPreference, updateMlTrainingPreference } from "./actions";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,7 +11,13 @@ import { Switch } from "@/components/ui/switch";
 import { Download, Trash2, Loader2, ShieldCheck } from "lucide-react";
 import { ANALYTICS_CONSENT_CHANGED_EVENT } from "@/lib/analytics-consent";
 
-export function DataPrivacy({ analyticsEnabled }: { analyticsEnabled: boolean }) {
+export function DataPrivacy({
+  analyticsEnabled,
+  mlTrainingEnabled,
+}: {
+  analyticsEnabled: boolean;
+  mlTrainingEnabled: boolean;
+}) {
   const [isPending, startTransition] = useTransition();
   const [exportErr, setExportErr] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -22,6 +28,8 @@ export function DataPrivacy({ analyticsEnabled }: { analyticsEnabled: boolean })
   const [deleting, setDeleting] = useState(false);
   const [analyticsOn, setAnalyticsOn] = useState(analyticsEnabled);
   const [analyticsErr, setAnalyticsErr] = useState<string | null>(null);
+  const [mlTrainingOn, setMlTrainingOn] = useState(mlTrainingEnabled);
+  const [mlTrainingErr, setMlTrainingErr] = useState<string | null>(null);
 
   function doExport() {
     setExportErr(null);
@@ -76,6 +84,18 @@ export function DataPrivacy({ analyticsEnabled }: { analyticsEnabled: boolean })
     });
   }
 
+  function toggleMlTraining(next: boolean) {
+    setMlTrainingOn(next);
+    setMlTrainingErr(null);
+    startTransition(async () => {
+      const result = await updateMlTrainingPreference(next);
+      if (result.error) {
+        setMlTrainingOn(!next);
+        setMlTrainingErr(result.error);
+      }
+    });
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -106,6 +126,31 @@ export function DataPrivacy({ analyticsEnabled }: { analyticsEnabled: boolean })
             />
           </div>
           {analyticsErr && <p className="text-sm text-destructive">{analyticsErr}</p>}
+        </div>
+
+        <div className="space-y-2 border-t pt-4">
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-1">
+              <Label htmlFor="ml-training-toggle">
+                Allow de-identified data for future ML research
+              </Label>
+              <p id="ml-training-description" className="text-xs text-muted-foreground">
+                Completely optional and off by default. If you opt in, de-identified
+                check-in patterns may be included in future population model training
+                to improve pattern detection for everyone. You can revoke anytime.
+                This never changes core app features, personal insights, or the fact
+                that MindMap is not medical advice.
+              </p>
+            </div>
+            <Switch
+              id="ml-training-toggle"
+              checked={mlTrainingOn}
+              onCheckedChange={toggleMlTraining}
+              disabled={isPending}
+              aria-describedby="ml-training-description"
+            />
+          </div>
+          {mlTrainingErr && <p className="text-sm text-destructive">{mlTrainingErr}</p>}
         </div>
 
         <div className="space-y-2 border-t pt-4">

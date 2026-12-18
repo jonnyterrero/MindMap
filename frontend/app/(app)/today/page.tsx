@@ -7,7 +7,7 @@ import {
 import { getTodayAdherence } from "@/app/(app)/medications/actions";
 import { GuidedCheckin } from "./guided-checkin";
 import { createClient } from "@/lib/supabase-server";
-import { formatCalendarHeading } from "@/lib/local-date";
+import { DEFAULT_TIMEZONE, formatCalendarHeading } from "@/lib/local-date";
 import { userTimeZone } from "@/lib/user-local-today";
 
 export default async function TodayPage() {
@@ -15,7 +15,8 @@ export default async function TodayPage() {
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  const heading = formatCalendarHeading(user ? await userTimeZone(supabase, user.id) : null);
+  const timeZone = user ? await userTimeZone(supabase, user.id) : DEFAULT_TIMEZONE;
+  const heading = formatCalendarHeading(timeZone);
 
   const [entry, routines, meds, config, checkInsCompleted] = await Promise.all([
     getTodayEntry(),
@@ -40,6 +41,7 @@ export default async function TodayPage() {
         meds={meds}
         cards={config.cards}
         checkInsCompleted={checkInsCompleted}
+        timeZone={timeZone}
       />
     </div>
   );

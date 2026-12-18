@@ -25,6 +25,9 @@ SUMMARIES_CONFLICT = "user_id,period_end,model_version"
 JOURNAL_TABLE = "mindmap_journal_entries"
 GRAPHS_TABLE = "mindmap_graphs"
 GRAPHS_CONFLICT = "user_id,source_table,source_id,pipeline_version"
+CONSENT_TABLE = "consent_records"
+PRIVACY_TABLE = "user_privacy_settings"
+ML_TRAINING_CONSENT_TYPE = "ml_training"
 
 
 class PredictionSink(Protocol):
@@ -55,6 +58,68 @@ def read_entries(client: Any) -> pd.DataFrame:
         if "migraine" in df.columns:
             df["migraine"] = df["migraine"].fillna(False).astype(bool)
     return df
+
+
+def read_ml_training_consented_user_ids(client: Any) -> set[str]:
+    """User ids explicitly opted in for population ML training / research.
+
+    Prefer ``user_privacy_settings.ml_training_opt_in``. Fall back to the latest
+    ``consent_records`` row of type ``ml_training`` when no privacy row exists.
+    Missing data is always treated as opted out. Per-user assistive pipelines
+    (Tier-0 summaries, personal predictions, graph) must NOT use this filter.
+    """
+    opted_in: set[str] = set()
+    known_privacy: set[str] = set()
+
+    privacy_res = (
+        client.table(PRIVACY_TABLE)
+        .select("user_id, ml_training_opt_in")
+        .execute()
+    )
+    for row in privacy_res.data or []:
+        uid = str(row["user_id"])
+        known_privacy.add(uid)
+        if row.get("ml_training_opt_in") is True:
+            opted_in.add(uid)
+
+    consent_res = (
+        client.table(CONSENT_TABLE)
+        .select("user_id, consent_given, created_at")
+        .eq("consent_type", ML_TRAINING_CONSENT_TYPE)
+        .order("created_at", desc=True)
+        .execute()
+    )
+    seen_consent: set[str] = set()
+    for row in consent_res.data or []:
+        uid = str(row["user_id"])
+        if uid in known_privacy or uid in seen_consent:
+            continue
+        seen_consent.add(uid)
+        if row.get("consent_given") is True:
+            opted_in.add(uid)
+
+    return opted_in
+
+
+def filter_dataframe_by_ml_training_consent(
+    df: pd.DataFrame,
+    consented_user_ids: set[str],
+    *,
+    user_col: str = "user_id",
+) -> pd.DataFrame:
+    """Drop rows whose user is not explicitly opted in for ML training."""
+    if df.empty or user_col not in df.columns:
+        return df.iloc[0:0].copy() if not df.empty else df.copy()
+    mask = df[user_col].astype(str).isin(consented_user_ids)
+    return df.loc[mask].reset_index(drop=True)
+
+
+def read_entries_for_ml_training(client: Any) -> pd.DataFrame:
+    """Entries eligible for population training — consented users only."""
+    return filter_dataframe_by_ml_training_consent(
+        read_entries(client),
+        read_ml_training_consented_user_ids(client),
+    )
 
 
 def _fetch_decrypted_journal(url: str, secret: str, since: str | None) -> list[dict[str, Any]]:

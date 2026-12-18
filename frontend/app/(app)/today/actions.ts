@@ -288,15 +288,21 @@ export async function getCheckInCount(): Promise<number> {
  * The score rewards tracking consistency only — it never reflects health.
  * Signals from related tables (routines, meds, body sensations) are read
  * server-side so the score is accurate regardless of save order.
+ *
+ * Optional `entryDate` (YYYY-MM-DD) is used by the offline-queue flush so a
+ * check-in recorded offline still lands on the calendar day the user meant.
  */
-export async function saveCheckIn(payload: EntryPayload) {
+export async function saveCheckIn(payload: EntryPayload, entryDate?: string) {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return { error: "Not authenticated" };
 
-  const today = await userCalendarDate(supabase, user.id);
+  const today =
+    entryDate && /^\d{4}-\d{2}-\d{2}$/.test(entryDate)
+      ? entryDate
+      : await userCalendarDate(supabase, user.id);
 
   const { data: existing } = await supabase
     .from("mindmap_entries")

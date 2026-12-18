@@ -1,4 +1,4 @@
-import { getAnalyticsPreference, getProfile } from "./actions";
+import { getAnalyticsPreference, getMlTrainingPreference, getProfile } from "./actions";
 import { SettingsForm } from "./settings-form";
 import { AppearanceSettings } from "./appearance-settings";
 import { WeatherSettings } from "./weather-settings";
@@ -13,15 +13,17 @@ import { ReminderSettings } from "./reminder-settings";
 import { MedicalDisclaimer } from "@/components/medical-disclaimer";
 
 export default async function SettingsPage() {
-  const [profile, role, grants, sources, metrics, reminders, analyticsEnabled] = await Promise.all([
-    getProfile(),
-    getMyRole(),
-    getMyGrants(),
-    getWearableSources(),
-    getRecentMetrics(),
-    getReminders(),
-    getAnalyticsPreference(),
-  ]);
+  const [profile, role, grants, sources, metrics, reminders, analyticsEnabled, mlTrainingEnabled] =
+    await Promise.all([
+      getProfile(),
+      getMyRole(),
+      getMyGrants(),
+      getWearableSources(),
+      getRecentMetrics(),
+      getReminders(),
+      getAnalyticsPreference(),
+      getMlTrainingPreference(),
+    ]);
 
   return (
     <div className="space-y-6">
@@ -41,7 +43,10 @@ export default async function SettingsPage() {
       <WearableSettings sources={sources} recentMetrics={metrics} />
       <AiSettings enabled={Boolean(profile?.ai_reflection_enabled)} />
       <ProviderSharing grants={grants} isProvider={role === "provider"} />
-      <DataPrivacy analyticsEnabled={analyticsEnabled} />
+      <DataPrivacy
+        analyticsEnabled={analyticsEnabled}
+        mlTrainingEnabled={mlTrainingEnabled}
+      />
       <MedicalDisclaimer variant="full" />
     </div>
   );

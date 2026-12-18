@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { signout } from "@/app/auth/actions";
 import { SyncIndicator } from "@/components/sync-indicator";
+import { clearOfflineQueue } from "@/lib/offline-queue";
 import { cn } from "@/lib/utils";
 import type { User as SupabaseUser } from "@supabase/supabase-js";
 
@@ -146,7 +147,14 @@ export function AppHeader({ user }: { user: SupabaseUser }) {
               <Settings className="h-4 w-4" aria-hidden="true" />
             </Link>
           </Button>
-          <form action={signout}>
+          <form
+            action={signout}
+            onSubmit={() => {
+              // Clear pending local writes before the session ends so a shared
+              // device never surfaces another account's offline queue.
+              clearOfflineQueue();
+            }}
+          >
             <Button type="submit" variant="ghost" size="icon" aria-label="Sign out">
               <LogOut className="h-4 w-4" aria-hidden="true" />
             </Button>

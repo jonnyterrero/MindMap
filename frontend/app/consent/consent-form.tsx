@@ -25,12 +25,11 @@ function DocLink({ href, children }: { href: string; children: ReactNode }) {
   );
 }
 
-// IDs must match the CHECK constraint on consent_records.consent_type:
-//   terms_of_service | privacy_policy | data_sharing |
-//   analytics_collection | email_notifications | push_notifications
-// The medical disclaimer doesn't have its own consent_type (adding one would
-// need a migration, which the Phase 0/1 freeze avoids); it's acknowledged
-// alongside Terms of Service, whose description now links to it explicitly.
+// IDs must match the CHECK constraint on consent_records.consent_type
+// (see migration 036). ml_training is Settings-only (default off) and is
+// intentionally omitted from this onboarding form. The medical disclaimer
+// doesn't have its own consent_type; it's acknowledged alongside Terms of
+// Service, whose description links to it.
 const CONSENT_ITEMS: Array<{
   id: string;
   label: string;

@@ -164,10 +164,15 @@ export async function getTodayAdherence() {
   }));
 }
 
+/**
+ * Log medication adherence for a schedule. Optional `entryDate` (YYYY-MM-DD)
+ * lets the offline-queue flush keep the calendar day the user tapped.
+ */
 export async function logMedAdherence(
   scheduleId: string,
   wasTaken: boolean,
-  wasSkipped: boolean
+  wasSkipped: boolean,
+  entryDate?: string,
 ) {
   const supabase = await createClient();
   const {
@@ -176,7 +181,10 @@ export async function logMedAdherence(
 
   if (!user) return { error: "Not authenticated" };
 
-  const today = await userCalendarDate(supabase, user.id);
+  const today =
+    entryDate && /^\d{4}-\d{2}-\d{2}$/.test(entryDate)
+      ? entryDate
+      : await userCalendarDate(supabase, user.id);
 
   let { data: entry } = await supabase
     .from("mindmap_entries")
