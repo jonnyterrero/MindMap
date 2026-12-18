@@ -9,21 +9,43 @@ import { DataPrivacy } from "./data-privacy";
 import { getMyRole, getMyGrants } from "@/app/(app)/provider/actions";
 import { getWearableSources, getRecentMetrics } from "./wearable-actions";
 import { getReminders } from "./reminder-actions";
+import { getSmartReminderSuggestion } from "./smart-reminder-data";
 import { ReminderSettings } from "./reminder-settings";
 import { MedicalDisclaimer } from "@/components/medical-disclaimer";
 
 export default async function SettingsPage() {
-  const [profile, role, grants, sources, metrics, reminders, analyticsEnabled, mlTrainingEnabled] =
-    await Promise.all([
-      getProfile(),
-      getMyRole(),
-      getMyGrants(),
-      getWearableSources(),
-      getRecentMetrics(),
-      getReminders(),
-      getAnalyticsPreference(),
-      getMlTrainingPreference(),
-    ]);
+  const [
+    profile,
+    role,
+    grants,
+    sources,
+    metrics,
+    reminders,
+    analyticsEnabled,
+    mlTrainingEnabled,
+    smartReminder,
+  ] = await Promise.all([
+    getProfile(),
+    getMyRole(),
+    getMyGrants(),
+    getWearableSources(),
+    getRecentMetrics(),
+    getReminders(),
+    getAnalyticsPreference(),
+    getMlTrainingPreference(),
+    getSmartReminderSuggestion(),
+  ]);
+
+  // Hide suggestion when an active Check-in reminder already matches.
+  const checkIns = reminders.filter((r) => r.reminder_type === "Check-in");
+  const alreadySet =
+    smartReminder != null &&
+    checkIns.some(
+      (r) =>
+        r.is_active &&
+        r.reminder_time.slice(0, 5) === smartReminder.reminderTime,
+    );
+  const suggestion = alreadySet ? null : smartReminder;
 
   return (
     <div className="space-y-6">
@@ -34,7 +56,7 @@ export default async function SettingsPage() {
         </p>
       </div>
       <SettingsForm profile={profile} />
-      <ReminderSettings reminders={reminders} />
+      <ReminderSettings reminders={reminders} smartReminder={suggestion} />
       <AppearanceSettings />
       <WeatherSettings
         enabled={Boolean(profile?.weather_enabled)}

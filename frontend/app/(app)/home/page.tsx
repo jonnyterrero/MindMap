@@ -3,6 +3,9 @@ import { getHomeData } from "./actions";
 import { getTodayWeather } from "@/app/(app)/settings/actions";
 import { BASELINE_DAYS, getPlanProgress } from "@/lib/guided-plan";
 import { MilestonePath } from "@/components/retention/milestone-path";
+import { WelcomeBackCard } from "@/components/retention/welcome-back-card";
+import { SmartReminderSuggestionCard } from "@/components/retention/smart-reminder-suggestion";
+import { RetentionDayTracker } from "@/components/retention/retention-day-tracker";
 import { AirQualityCard } from "@/components/air-quality-card";
 import { MedicalDisclaimer } from "@/components/medical-disclaimer";
 import { Button } from "@/components/ui/button";
@@ -12,6 +15,7 @@ import {
   ArrowRight,
   BarChart3,
   BookOpen,
+  CalendarDays,
   CheckCircle2,
   Lightbulb,
   ListChecks,
@@ -22,6 +26,7 @@ import {
 
 const SECONDARY_LINKS = [
   { href: "/dashboard", label: "Dashboard", icon: BarChart3 },
+  { href: "/recap", label: "Recap", icon: CalendarDays },
   { href: "/journal", label: "Journal", icon: BookOpen },
   { href: "/medications", label: "Meds", icon: Pill },
   { href: "/routines", label: "Routines", icon: ListChecks },
@@ -30,13 +35,32 @@ const SECONDARY_LINKS = [
 ];
 
 export default async function HomePage() {
-  const [{ todayScore, todayDone, checkInsCompleted, consistency, day7Snapshot, emailOptIn, latestInsight }, weather] =
-    await Promise.all([getHomeData(), getTodayWeather()]);
+  const [
+    {
+      todayScore,
+      todayDone,
+      today,
+      checkInsCompleted,
+      consistency,
+      day7Snapshot,
+      emailOptIn,
+      latestInsight,
+      welcomeBack,
+      daysSinceFirst,
+      smartReminder,
+      showSmartReminderOnHome,
+    },
+    weather,
+  ] = await Promise.all([getHomeData(), getTodayWeather()]);
   const plan = getPlanProgress(checkInsCompleted);
   const phaseLength = plan.phaseRange[1] - plan.phaseRange[0] + 1;
 
   return (
     <div className="space-y-5">
+      <RetentionDayTracker todayDone={todayDone} daysSinceFirst={daysSinceFirst} />
+
+      <WelcomeBackCard welcome={welcomeBack} today={today} />
+
       {/* 1. Today's check-in — the one thing to do */}
       <Card className="border-primary/30" data-testid="home-checkin-card">
         <CardHeader>
@@ -126,9 +150,20 @@ export default async function HomePage() {
             <p className="text-xs text-muted-foreground" data-testid="home-consistency-status">
               {consistency.statusLine}
             </p>
+            <Link
+              href="/recap"
+              className="inline-flex items-center gap-1 text-sm font-medium text-primary"
+              data-testid="home-recap-link"
+            >
+              Weekly rhythm recap <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
           </CardContent>
         </Card>
       </div>
+
+      {showSmartReminderOnHome && smartReminder && (
+        <SmartReminderSuggestionCard suggestion={smartReminder} variant="home" />
+      )}
 
       <Card>
         <CardHeader className="pb-2">
