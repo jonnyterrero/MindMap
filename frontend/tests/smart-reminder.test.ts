@@ -7,6 +7,7 @@ import {
   localMinutesSinceMidnight,
   medianNumber,
   minutesToReminderTime,
+  pickCheckInReminderForAccept,
   roundToQuarterHour,
   suggestSmartReminderTime,
 } from "../lib/retention/smart-reminder";
@@ -57,6 +58,21 @@ test("suggestSmartReminderTime requires ≥5 timestamps and returns calm copy", 
   assert.match(suggestion!.promptLine, /8:30 PM/);
   assert.match(suggestion!.promptLine, /gentle reminder/i);
   assert.doesNotMatch(suggestion!.promptLine, /streak|failed|missed|lost/i);
+});
+
+test("pickCheckInReminderForAccept prefers an active Check-in row", () => {
+  const picked = pickCheckInReminderForAccept([
+    { reminder_type: "Check-in", is_active: false, id: "off" },
+    { reminder_type: "Medication", is_active: true, id: "med" },
+    { reminder_type: "Check-in", is_active: true, id: "on" },
+  ]);
+  assert.equal(picked?.id, "on");
+
+  const onlyDisabled = pickCheckInReminderForAccept([
+    { reminder_type: "Check-in", is_active: false, id: "off" },
+  ]);
+  assert.equal(onlyDisabled?.id, "off");
+  assert.equal(onlyDisabled?.is_active, false);
 });
 
 test("checkInReminderNeedsCustomization detects default / missing Check-in", () => {

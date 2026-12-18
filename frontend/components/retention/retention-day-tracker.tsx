@@ -1,7 +1,11 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { trackRetentionDayIfDue } from "@/app/(app)/home/retention-track-actions";
+import {
+  retentionDayClientDedupeKey,
+  retentionDayForOffset,
+} from "@/lib/retention/events";
 
 type Props = {
   /** True when today's check-in already exists. */
@@ -11,16 +15,23 @@ type Props = {
 };
 
 /**
- * Fires privacy-safe D3 / D14 / D30 retention events once per offset
+ * Fires privacy-safe D3 / D14 / D30 retention events once per user milestone
  * when Home loads after a same-day check-in (avoids editing today/actions).
  */
 export function RetentionDayTracker({ todayDone, daysSinceFirst }: Props) {
-  const fired = useRef(false);
-
   useEffect(() => {
-    if (fired.current) return;
     if (!todayDone || daysSinceFirst == null) return;
-    fired.current = true;
+    const day = retentionDayForOffset(daysSinceFirst);
+    if (day == null) return;
+
+    const key = retentionDayClientDedupeKey(day);
+    try {
+      if (window.localStorage.getItem(key) === "1") return;
+      window.localStorage.setItem(key, "1");
+    } catch {
+      // Private mode: fall through; the server cookie still dedupes.
+    }
+
     void trackRetentionDayIfDue(daysSinceFirst);
   }, [todayDone, daysSinceFirst]);
 

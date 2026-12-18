@@ -61,3 +61,13 @@ export function asAnalyticsEventName(
 ): AnalyticsEventName {
   return event as AnalyticsEventName;
 }
+
+/** Client localStorage key so D3/D14/D30 fire once per user browser, not per Home mount. */
+export function retentionDayClientDedupeKey(day: RetentionDayOffset): string {
+  return `mindmap.retention-day.d${day}`;
+}
+
+/** HttpOnly cookie used by the server action as a second dedupe gate. */
+export function retentionDayDedupeCookie(day: RetentionDayOffset): string {
+  return `mm_ret_d${day}`;
+}

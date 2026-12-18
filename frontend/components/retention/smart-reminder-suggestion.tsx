@@ -1,8 +1,19 @@
 "use client";
 
 import { useCallback, useState, useSyncExternalStore, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { acceptSmartReminderTime } from "@/app/(app)/settings/smart-reminder-actions";
+import {
+  getPushNotificationOptIn,
+  hasActivePushToken,
+} from "@/app/(app)/settings/push-token-actions";
+import {
+  canScheduleDeviceNotifications,
+  ensureNotificationPermission,
+  syncDeviceNotifications,
+  type ReminderRow,
+} from "@/lib/notifications";
 import type { SmartReminderSuggestion } from "@/lib/retention/smart-reminder";
 
 const DISMISS_KEY = "mindmap.smart-reminder.dismissed";
@@ -11,6 +22,8 @@ type Props = {
   suggestion: SmartReminderSuggestion;
   /** Compact strip for Home; default is Settings card layout. */
   variant?: "settings" | "home";
+  /** Settings uses this to refresh its reminder list after accept. */
+  onAccepted?: (reminders: ReminderRow[]) => void;
 };
 
 function subscribeStorage(onStoreChange: () => void) {
@@ -26,10 +39,24 @@ function readDismissedTime(): string | null {
   }
 }
 
+async function syncDeviceAfterAccept(reminders: ReminderRow[]): Promise<void> {
+  if (!canScheduleDeviceNotifications()) return;
+  const granted = await ensureNotificationPermission();
+  if (!granted) return;
+  const pushOptIn = await getPushNotificationOptIn();
+  const hasToken = await hasActivePushToken();
+  await syncDeviceNotifications(reminders, {
+    pushOptIn,
+    hasActivePushToken: hasToken,
+  });
+}
+
 export function SmartReminderSuggestionCard({
   suggestion,
   variant = "settings",
+  onAccepted,
 }: Props) {
+  const router = useRouter();
   const dismissedTime = useSyncExternalStore(
     subscribeStorage,
     readDismissedTime,
@@ -41,7 +68,8 @@ export function SmartReminderSuggestionCard({
   const [isPending, startTransition] = useTransition();
 
   const hidden =
-    localDismissed || dismissedTime === suggestion.reminderTime;
+    !accepted &&
+    (localDismissed || dismissedTime === suggestion.reminderTime);
 
   const persistDismiss = useCallback(() => {
     try {
@@ -51,8 +79,6 @@ export function SmartReminderSuggestionCard({
     }
     setLocalDismissed(true);
   }, [suggestion.reminderTime]);
-
-  if (hidden) return null;
 
   if (accepted) {
     return (
@@ -66,6 +92,8 @@ export function SmartReminderSuggestionCard({
     );
   }
 
+  if (hidden) return null;
+
   function accept() {
     setError(null);
     startTransition(async () => {
@@ -74,8 +102,15 @@ export function SmartReminderSuggestionCard({
         setError(result.error);
         return;
       }
+      try {
+        await syncDeviceAfterAccept(result.reminders);
+      } catch {
+        // Device schedule sync must not undo a saved reminder.
+      }
       persistDismiss();
       setAccepted(true);
+      onAccepted?.(result.reminders);
+      router.refresh();
     });
   }
 

@@ -309,7 +309,13 @@ export function ReminderSettings({
         )}
 
         {smartReminder && (
-          <SmartReminderSuggestionCard suggestion={smartReminder} variant="settings" />
+          <SmartReminderSuggestionCard
+            suggestion={smartReminder}
+            variant="settings"
+            onAccepted={(next) => {
+              void applyResult({ reminders: next });
+            }}
+          />
         )}
 
         {reminders.length === 0 && !formOpen ? (

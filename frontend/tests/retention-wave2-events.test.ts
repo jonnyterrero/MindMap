@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   RetentionWave2Event,
+  retentionDayClientDedupeKey,
+  retentionDayDedupeCookie,
   retentionDayEventName,
   retentionDayForOffset,
   retentionWave2Props,
@@ -25,4 +27,6 @@ test("retention day helpers map offsets and keep empty props", () => {
   assert.equal(retentionDayForOffset(7), null);
   assert.equal(retentionDayEventName(3), "checkin_retained_d3");
   assert.deepEqual(retentionWave2Props(), {});
+  assert.equal(retentionDayClientDedupeKey(14), "mindmap.retention-day.d14");
+  assert.equal(retentionDayDedupeCookie(30), "mm_ret_d30");
 });

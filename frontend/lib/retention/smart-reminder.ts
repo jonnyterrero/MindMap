@@ -130,3 +130,11 @@ export function checkInReminderNeedsCustomization(
   if (active.length === 0) return true;
   return active.every((r) => r.reminder_time.slice(0, 5) === DEFAULT_CHECKIN_REMINDER_TIME);
 }
+
+/** Prefer an active Check-in reminder; otherwise reuse a disabled one. */
+export function pickCheckInReminderForAccept<
+  T extends { reminder_type: string; is_active: boolean },
+>(reminders: T[]): T | null {
+  const checkIns = reminders.filter((r) => r.reminder_type === "Check-in");
+  return checkIns.find((r) => r.is_active) ?? checkIns[0] ?? null;
+}
