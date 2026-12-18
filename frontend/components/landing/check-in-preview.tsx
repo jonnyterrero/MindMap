@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { ArrowRight, Sparkles } from "lucide-react";
 import { GlassButton, GlassPanel } from "@/components/glass";
+import { TrackCtaLink } from "@/components/landing/track-cta-link";
 import { cn } from "@/lib/utils";
 
 const MOOD_OPTIONS = [
@@ -160,10 +160,13 @@ export function CheckInPreview({
       </GlassPanel>
 
       <GlassButton asChild glow className="mt-4 w-full">
-        <Link href={primaryCtaHref}>
+        <TrackCtaLink
+          href={primaryCtaHref === "/waitlist" ? "/waitlist" : "/signup"}
+          cta="preview"
+        >
           {primaryCtaLabel}
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
-        </Link>
+        </TrackCtaLink>
       </GlassButton>
     </GlassPanel>
   );

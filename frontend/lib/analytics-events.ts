@@ -33,6 +33,14 @@ export const AnalyticsEvent = {
   EmailOptInChanged: "email_opt_in_changed",
   /** Cron sent a retention email — kind only (no PHI). */
   RetentionEmailSent: "retention_email_sent",
+  /** Landing primary/secondary CTA clicked (anonymous flags only). */
+  LandingCtaClicked: "landing_cta_clicked",
+  /** Signup form viewed / interaction started. */
+  SignupStarted: "signup_started",
+  /** Account created (client confirmation of funnel step). */
+  SignupCompleted: "signup_completed",
+  /** User copied their personal referral link. */
+  ReferralLinkCopied: "referral_link_copied",
 } as const
 
 export type AnalyticsEventName =
@@ -90,4 +98,90 @@ export function checkinSavedProps(input: {
     props.check_in_count = Math.min(Math.floor(input.checkInCount), 10_000)
   }
   return props
+}
+
+/** Anonymous marketing flags only — never raw UTM strings, emails, or health data. */
+export type FunnelAttributionFlags = {
+  has_utm_source?: boolean
+  has_utm_medium?: boolean
+  has_utm_campaign?: boolean
+  has_ref?: boolean
+  has_referrer?: boolean
+}
+
+function attributionFlagProps(
+  flags: FunnelAttributionFlags | null | undefined,
+): AnalyticsProps {
+  if (!flags) return {}
+  const props: AnalyticsProps = {}
+  if (flags.has_utm_source) props.has_utm_source = true
+  if (flags.has_utm_medium) props.has_utm_medium = true
+  if (flags.has_utm_campaign) props.has_utm_campaign = true
+  if (flags.has_ref) props.has_ref = true
+  if (flags.has_referrer) props.has_referrer = true
+  return props
+}
+
+/** Landing CTA — location + destination kind + anonymous attribution flags. */
+export function landingCtaClickedProps(input: {
+  cta: "primary" | "secondary" | "nav" | "closing" | "preview"
+  href: "/signup" | "/waitlist" | string
+  attribution?: FunnelAttributionFlags | null
+}): AnalyticsProps {
+  const href =
+    input.href === "/signup" || input.href === "/waitlist"
+      ? input.href
+      : "other"
+  return {
+    cta: input.cta,
+    href,
+    ...attributionFlagProps(input.attribution),
+  }
+}
+
+/** Signup started — invited flag + anonymous attribution flags only. */
+export function signupStartedProps(input: {
+  invited?: boolean
+  attribution?: FunnelAttributionFlags | null
+}): AnalyticsProps {
+  return {
+    invited: Boolean(input.invited),
+    ...attributionFlagProps(input.attribution),
+  }
+}
+
+/** Signup completed — same anonymous surface as started. */
+export function signupCompletedProps(input: {
+  invited?: boolean
+  attribution?: FunnelAttributionFlags | null
+}): AnalyticsProps {
+  return {
+    invited: Boolean(input.invited),
+    ...attributionFlagProps(input.attribution),
+  }
+}
+
+/** Referral link copied — boolean only, never the code itself. */
+export function referralLinkCopiedProps(input?: {
+  has_code?: boolean
+}): AnalyticsProps {
+  return { has_code: Boolean(input?.has_code) }
+}
+
+/** Derive anonymous flags from a stored attribution snapshot. */
+export function attributionFlagsFromSnapshot(snap: {
+  utm_source?: string | null
+  utm_medium?: string | null
+  utm_campaign?: string | null
+  ref?: string | null
+  referrer_host?: string | null
+} | null): FunnelAttributionFlags {
+  if (!snap) return {}
+  return {
+    has_utm_source: Boolean(snap.utm_source),
+    has_utm_medium: Boolean(snap.utm_medium),
+    has_utm_campaign: Boolean(snap.utm_campaign),
+    has_ref: Boolean(snap.ref),
+    has_referrer: Boolean(snap.referrer_host),
+  }
 }

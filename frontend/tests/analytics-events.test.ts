@@ -20,6 +20,10 @@ test("beta funnel event names are stable and PHI-free strings", () => {
   assert.equal(AnalyticsEvent.MilestoneReached, "milestone_reached");
   assert.equal(AnalyticsEvent.EmailOptInChanged, "email_opt_in_changed");
   assert.equal(AnalyticsEvent.RetentionEmailSent, "retention_email_sent");
+  assert.equal(AnalyticsEvent.LandingCtaClicked, "landing_cta_clicked");
+  assert.equal(AnalyticsEvent.SignupStarted, "signup_started");
+  assert.equal(AnalyticsEvent.SignupCompleted, "signup_completed");
+  assert.equal(AnalyticsEvent.ReferralLinkCopied, "referral_link_copied");
 });
 
 test("activation / retention / baseline helpers attach no free-text props", () => {
