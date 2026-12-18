@@ -3,26 +3,13 @@
 import { createClient } from "@/lib/supabase-server";
 import type { ClinicianSummaryRow } from "./summary-types";
 
-export type {
-  SummaryTrajectory,
-  SummaryPattern,
-  SummaryPersonalPattern,
-  SummaryShift,
-  SummaryWeeklyTrendDimension,
-  SummaryWeeklyTrend,
-  SummaryWatchItem,
-  SummaryInstrument,
-  SummaryCrisis,
-  ClinicianSummaryPayload,
-  ClinicianSummaryRow,
-} from "./summary-types";
-
-export { personalPatternItemKey, shiftItemKey } from "./summary-types";
-
 /**
  * Read-only access to the Tier-0 clinician summary written by the Python batch
  * (`mindmap_ml_summaries`). The app never computes this — it only reads the
  * latest gated, evidence-cited summary for the signed-in user (RLS-scoped).
+ *
+ * Types and helpers live in `./summary-types` — a `"use server"` module may
+ * only export async functions.
  */
 export async function getLatestClinicianSummary(): Promise<ClinicianSummaryRow | null> {
   const supabase = await createClient();
