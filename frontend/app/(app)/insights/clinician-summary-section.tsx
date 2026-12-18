@@ -128,6 +128,36 @@ export function ClinicianSummarySection({ summary }: { summary: ClinicianSummary
               </section>
             )}
 
+            {(p.personal_patterns?.length ?? 0) > 0 && (
+              <section>
+                <h3 className="mb-2 text-sm font-semibold">Personal patterns</h3>
+                <ul className="space-y-2 text-sm">
+                  {p.personal_patterns!.map((d, i) => (
+                    <li key={i} className="rounded-lg border p-3">
+                      <p>{d.statement}</p>
+                      {d.evidence_citations.length > 0 && (
+                        <p className="mt-1 flex items-start gap-1 text-xs text-muted-foreground">
+                          <Quote className="mt-0.5 h-3 w-3 shrink-0" />
+                          {d.evidence_citations.join("; ")}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
+            {(p.shifts?.length ?? 0) > 0 && (
+              <section>
+                <h3 className="mb-2 text-sm font-semibold">Recent shifts</h3>
+                <ul className="space-y-1 text-sm">
+                  {p.shifts!.map((s, i) => (
+                    <li key={i}>{s.statement}</li>
+                  ))}
+                </ul>
+              </section>
+            )}
+
             {p.watch_items.length > 0 && (
               <section>
                 <h3 className="mb-2 text-sm font-semibold">Worth watching</h3>

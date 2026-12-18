@@ -23,14 +23,21 @@ def rich_user() -> pd.DataFrame:
 def _all_statements(summary) -> list[str]:
     out = [t["statement"] for t in summary.trajectories]
     out += [p.statement for p in summary.detected_patterns]
+    out += [p.statement for p in summary.personal_patterns]
+    out += [s.statement for s in summary.shifts]
     out += [w["statement"] for w in summary.watch_items]
     return out
 
 
 def _risk_claim_statements(summary) -> list[str]:
-    # patterns + watch items are risk claims (must carry uncertainty framing);
+    # patterns + shifts + watch items are risk claims (must carry uncertainty framing);
     # trajectories are descriptive of the user's own data (framing not required).
-    return [p.statement for p in summary.detected_patterns] + [w["statement"] for w in summary.watch_items]
+    return (
+        [p.statement for p in summary.detected_patterns]
+        + [p.statement for p in summary.personal_patterns]
+        + [s.statement for s in summary.shifts]
+        + [w["statement"] for w in summary.watch_items]
+    )
 
 
 def test_rich_user_summary_is_grounded(rich_user) -> None:
@@ -70,9 +77,27 @@ def test_thin_user_abstains_with_countdown() -> None:
     assert s.detected_patterns == []
 
 
-def test_partial_readiness_shows_trajectories_but_gates_patterns() -> None:
-    # >= 7 logged days but < 30 -> not abstained, trajectories shown, but patterns
-    # and forecasts are withheld until there's enough data to be reliable.
+def test_partial_readiness_shows_trajectories_but_gates_legacy_patterns() -> None:
+    # Days 7–9: trajectories + Day N of 10 countdown; no scored personal patterns/shifts.
+    days = [date(2025, 1, 1) + timedelta(days=i) for i in range(8)]
+    df = pd.DataFrame({
+        "user_id": ["u1"] * 8, "entry_date": days,
+        "anxiety": [3.0, 4, 5, 6, 5, 4, 3, 4], "sleep_minutes": [420.0] * 8,
+        "depression": [2.0] * 8, "mood_valence": [1.0] * 8, "focus": [6.0] * 8,
+    })
+    s = build_clinician_summary(df)
+    assert s.abstained is False
+    assert s.readiness["ready"] is False
+    assert s.readiness["recommended_min_days"] == 10
+    assert s.readiness["days_remaining"] == 2
+    assert s.trajectories  # descriptive trajectories still shown
+    assert s.personal_patterns == []
+    assert s.shifts == []
+    assert s.detected_patterns == []  # legacy patterns gated until ~30 days
+    assert s.watch_items == []
+
+
+def test_twelve_days_ready_for_baseline_but_legacy_still_gated() -> None:
     days = [date(2025, 1, 1) + timedelta(days=i) for i in range(12)]
     df = pd.DataFrame({
         "user_id": ["u1"] * 12, "entry_date": days,
@@ -81,9 +106,8 @@ def test_partial_readiness_shows_trajectories_but_gates_patterns() -> None:
     })
     s = build_clinician_summary(df)
     assert s.abstained is False
-    assert s.readiness["ready"] is False
-    assert s.trajectories  # descriptive trajectories still shown
-    assert s.detected_patterns == []  # patterns gated until ~30 days
+    assert s.readiness["ready"] is True  # ≥ 10-day baseline
+    assert s.detected_patterns == []  # legacy still needs ~30 days
     assert s.watch_items == []
 
 

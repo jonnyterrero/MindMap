@@ -10,14 +10,20 @@ contributing factors, and (when grounded) evidence citations.
 
 It does not diagnose, label, or imply any medical/psychiatric condition; it gives no treatment or
 medication advice; it makes no causal claims. Labels are **operational app-risk labels**, not
-diagnoses (e.g. `label_anxiety` = an anxiety score ≥ 7 occurs in the next entry).
+diagnoses (e.g. `label_anxiety` = an anxiety score ≥ 7 occurs on the next **calendar** day).
+Personal patterns are associations (`kind: "association"`), never causes; medication adherence is
+described only as days logged doses were marked taken.
 
 ## Data
 
 - **Used:** the user's own logged daily entries (sleep, mood, anxiety, depression, mania, focus,
   productivity, migraine + intensity, HRV), plus merged body-pain, weather, and adherence/routine
-  signals — engineered into lags, rolling windows, deltas, and missingness flags.
-- **Never used:** raw private journal text is not used as a model input or persisted to ML tables.
+  signals — engineered into lags, rolling windows, deltas, and missingness flags. Labels and
+  personal associations are aligned on **calendar days** (gaps → `NaN`, never treated as negatives).
+- **Never used:** raw private journal text / `notes` are not used as a model input or persisted to
+  ML tables; readers use explicit column allowlists and `deleted_at IS NULL`.
+- **Baseline:** personal patterns and post-baseline shifts require **≥ 10 logged days**; days 7–9
+  show trajectories and a countdown only.
 - **Pre-launch:** validated entirely on **synthetic data** with known ground-truth personas
   (`synthetic/scenarios.py`); the synthetic→real swap is a one-file change at the Supabase read.
 
