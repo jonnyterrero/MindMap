@@ -61,6 +61,26 @@ def test_stable_series_stays_quiet() -> None:
     assert shifts == []
 
 
+def test_sparse_recent_logging_does_not_pull_older_days() -> None:
+    # 14 daily baseline days, then weekly low-mood logs. The last 7 calendar
+    # days contain only one observation — not enough to claim a calendar-week shift.
+    days = [date(2025, 1, 1) + timedelta(days=i) for i in range(14)]
+    days += [date(2025, 1, 21), date(2025, 1, 28), date(2025, 2, 4),
+             date(2025, 2, 11), date(2025, 2, 18), date(2025, 2, 25), date(2025, 3, 4)]
+    n = len(days)
+    df = build_daily_frame(pd.DataFrame({
+        "user_id": ["u1"] * n,
+        "entry_date": days,
+        "mood_valence": [2.0] * 14 + [-2.0] * 7,
+        "anxiety": [3.0] * n,
+        "sleep_minutes": [420.0] * n,
+        "focus": [5.0] * n,
+        "migraine": [False] * n,
+    }))
+    shifts = detect_shifts(df)
+    assert not any(s.metric == "mood_valence" for s in shifts)
+
+
 def test_at_most_two_shifts() -> None:
     # Force large moves on several metrics.
     n = 21

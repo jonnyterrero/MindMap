@@ -81,6 +81,27 @@ def _logged_series(df: pd.DataFrame, col: str) -> pd.DataFrame:
     return out.loc[mask]
 
 
+def _calendar_windows(
+    obs: pd.DataFrame, *, recent_days: int = RECENT_WINDOW
+) -> tuple[pd.DataFrame, pd.DataFrame] | None:
+    """Split observations into (baseline, recent) by **calendar** date.
+
+    Recent = observations whose date falls in the last ``recent_days`` calendar
+    days of the series span (inclusive of the last date). Older observations are
+    never pulled into the recent window just because logging was sparse.
+    """
+    if obs.empty:
+        return None
+    dates = pd.to_datetime(obs[DATE_COL])
+    end = dates.max()
+    start = end - pd.Timedelta(days=recent_days - 1)
+    recent = obs.loc[dates >= start]
+    baseline = obs.loc[dates < start]
+    if recent.empty or baseline.empty:
+        return None
+    return baseline, recent
+
+
 def _migraine_rate(series: pd.Series) -> float:
     if series.empty:
         return float("nan")
@@ -116,13 +137,14 @@ def detect_shifts(daily_user_df: pd.DataFrame) -> list[Shift]:
         obs = _logged_series(df, col)
         if len(obs) < MIN_BASELINE_OBS + 1:
             continue
-        # Baseline = all logged observations before the last RECENT_WINDOW logged days.
-        if len(obs) < RECENT_WINDOW + MIN_BASELINE_OBS:
-            # Need ≥7 baseline obs excluding the recent window.
+        windows = _calendar_windows(obs)
+        if windows is None:
             continue
-        recent = obs.tail(RECENT_WINDOW)
-        baseline = obs.iloc[: -RECENT_WINDOW]
+        baseline, recent = windows
         if len(baseline) < MIN_BASELINE_OBS:
+            continue
+        # Need enough recent observations to judge directional consistency.
+        if len(recent) < MIN_SAME_DIRECTION:
             continue
 
         base_vals = baseline[col].to_numpy(dtype=float)
@@ -165,10 +187,10 @@ def detect_shifts(daily_user_df: pd.DataFrame) -> list[Shift]:
     # robust threshold on the difference in rates (treat as Bernoulli-ish).
     if "migraine" in df.columns:
         obs = _logged_series(df, "migraine")
-        if len(obs) >= RECENT_WINDOW + MIN_BASELINE_OBS:
-            recent = obs.tail(RECENT_WINDOW)
-            baseline = obs.iloc[: -RECENT_WINDOW]
-            if len(baseline) >= MIN_BASELINE_OBS:
+        windows = _calendar_windows(obs)
+        if windows is not None:
+            baseline, recent = windows
+            if len(baseline) >= MIN_BASELINE_OBS and len(recent) >= MIN_SAME_DIRECTION:
                 base_rate = _migraine_rate(baseline["migraine"])
                 recent_rate = _migraine_rate(recent["migraine"])
                 # Robust scale for a rate: MAD of baseline day indicators (0/1).

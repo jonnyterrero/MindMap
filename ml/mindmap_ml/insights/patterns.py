@@ -192,8 +192,8 @@ def personal_patterns(daily_user_df: pd.DataFrame) -> list[PersonalPattern]:
     if "migraine" in df.columns:
         df["migraine"] = df["migraine"].map(lambda v: np.nan if pd.isna(v) else float(bool(v)))
 
-    candidates: list[tuple[float, float, str, str, int, int, np.ndarray, np.ndarray]] = []
-    # (abs_rho, rho, inp, out, lag, n, x, y) — store x,y for half-split after FDR
+    # (abs_rho, rho, p, inp, out, lag, n, x, y)
+    tested: list[tuple[float, float, float, str, str, int, int, np.ndarray, np.ndarray]] = []
     for inp in INPUTS:
         if inp not in df.columns:
             continue
@@ -214,28 +214,22 @@ def personal_patterns(daily_user_df: pd.DataFrame) -> list[PersonalPattern]:
                     rho, p = stats.spearmanr(x, y)
                 if not np.isfinite(rho) or not np.isfinite(p):
                     continue
-                if abs(rho) < MIN_ABS_RHO:
-                    continue
-                candidates.append((abs(float(rho)), float(rho), inp, out, lag, n, x, y))
+                tested.append((abs(float(rho)), float(rho), float(p), inp, out, lag, n, x, y))
 
-    if not candidates:
+    if not tested:
         return []
 
-    # FDR across all tested pairs that cleared |rho| and n gates.
-    # Recompute p for BH from the stored pairs.
-    p_values: list[float] = []
-    for *_, x, y in candidates:
-        _, p = stats.spearmanr(x, y)
-        p_values.append(float(p) if np.isfinite(p) else 1.0)
-
-    keep = _benjamini_hochberg(p_values, q=FDR_Q)
-    survivors = [c for c, k in zip(candidates, keep, strict=True) if k]
+    # BH-FDR across ALL eligible finite tests (do not pre-filter on |rho|).
+    keep = _benjamini_hochberg([t[2] for t in tested], q=FDR_Q)
+    survivors = [t for t, k in zip(tested, keep, strict=True) if k]
+    # Strength gate after FDR discoveries.
+    survivors = [t for t in survivors if t[0] >= MIN_ABS_RHO]
     if not survivors:
         return []
 
     # Same-sign half-split gate, then strongest first.
     passed: list[PersonalPattern] = []
-    for _abs_rho, rho, inp, out, lag, n, x, y in sorted(
+    for _abs_rho, rho, _p, inp, out, lag, n, x, y in sorted(
         survivors, key=lambda t: t[0], reverse=True
     ):
         if not _same_sign_halves(x, y):

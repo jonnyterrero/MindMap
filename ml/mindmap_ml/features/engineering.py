@@ -137,26 +137,43 @@ def add_forward_labels(df: pd.DataFrame, horizon: int = 1) -> pd.DataFrame:
 def add_calendar_forward_labels(df: pd.DataFrame, horizon: int = 1) -> pd.DataFrame:
     """Append binary forward labels aligned on calendar day ``t + horizon``.
 
-    If calendar day ``t + horizon`` was not logged, the label is ``NaN`` (never
-    treated as a negative outcome). Gaps between logged days produce no pair.
+    Labels are computed on a continuous calendar so a missing next day is
+    ``NaN`` (never a negative outcome). The returned frame keeps the caller's
+    logged-row spacing so ``build_features`` (logged-row lags) stays consistent
+    between training and inference. If the input already has a ``logged`` flag,
+    calendar rows are retained.
     """
     if horizon < 1:
         raise ValueError("horizon must be >= 1")
 
-    # Expand to a continuous calendar so shift(-horizon) is a calendar day.
-    cal = to_daily_calendar(_sorted(df)) if "logged" not in df.columns else _sorted(df)
+    original = _sorted(df)
+    keep_calendar_rows = "logged" in original.columns
+    cal = original if keep_calendar_rows else to_daily_calendar(original)
 
     # Conditions only hold on logged days; unlogged days contribute NaN.
-    logged = cal["logged"].fillna(False).astype(bool) if "logged" in cal.columns else pd.Series(True, index=cal.index)
+    logged = (
+        cal["logged"].fillna(False).astype(bool)
+        if "logged" in cal.columns
+        else pd.Series(True, index=cal.index)
+    )
     raw_conds = _label_conditions(cal)
-    out = cal.copy()
+    labeled_cal = cal.copy()
+    label_names: list[str] = []
 
     for name, cond in raw_conds.items():
         # True/False on logged days; NaN on gaps so a missing next day stays unknown.
         day_val = pd.Series(np.where(logged, cond.astype(float), np.nan), index=cal.index)
         future = day_val.groupby(cal[USER_COL], sort=False).shift(-horizon)
-        # When the future calendar day exists but was not logged, shift yields NaN → keep NaN.
-        # When it is beyond the user's span, also NaN.
-        out[name] = future.to_numpy()
+        labeled_cal[name] = future.to_numpy()
+        label_names.append(name)
 
-    return out
+    if keep_calendar_rows:
+        return labeled_cal
+
+    # Merge calendar-correct labels back onto the original logged rows only.
+    label_frame = labeled_cal[[USER_COL, DATE_COL, *label_names]].copy()
+    # Normalize dates for a stable merge.
+    label_frame[DATE_COL] = pd.to_datetime(label_frame[DATE_COL]).dt.date
+    out = original.copy()
+    out[DATE_COL] = pd.to_datetime(out[DATE_COL]).dt.date
+    return out.merge(label_frame, on=[USER_COL, DATE_COL], how="left")

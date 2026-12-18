@@ -25,10 +25,9 @@ def test_jan5_to_jan8_gap_yields_nan_next_day_label() -> None:
     assert np.isnan(jan5["label_anxiety"])
     assert np.isnan(jan5["label_migraine"])
 
-    jan7 = labeled.loc[labeled["entry_date"] == date(2025, 1, 7)]
-    if not jan7.empty:
-        # Jan 7 → Jan 8 logged with anxiety 9 → label_anxiety = 1
-        assert jan7.iloc[0]["label_anxiety"] == 1.0
+    # Output keeps logged-row spacing (no fabricated gap rows for fit/serve).
+    assert len(labeled) == 2
+    assert date(2025, 1, 7) not in set(labeled["entry_date"])
 
 
 def test_consecutive_days_label_uses_t_plus_1() -> None:
