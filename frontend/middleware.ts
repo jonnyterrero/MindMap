@@ -1,23 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-
-// Routes that do NOT require authentication
-const PUBLIC_ROUTES = [
-  "/login",
-  "/signup",
-  "/waitlist",
-  "/forgot-password",
-  "/reset-password",
-  "/auth/confirm",
-  "/auth/callback",
-  "/privacy",
-  "/terms",
-  "/medical-disclaimer",
-  "/ai-disclosure",
-  "/data-deletion",
-  "/support",
-  "/crisis-resources",
-];
+import { isPublicRoute } from "./lib/middleware-public-routes";
 
 // API routes that should return 401 JSON (not redirect to login page)
 const API_PREFIX = "/api/";
@@ -25,16 +8,10 @@ const API_PREFIX = "/api/";
 export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // 1. The marketing landing page ("/") is public and is shown to every
-  //    visitor, including signed-in users (the page itself adapts its CTAs
-  //    based on auth state). Handle it as an exact match here because a
-  //    startsWith check would match every route.
-  if (pathname === "/") {
-    return NextResponse.next();
-  }
-
-  // 1b. Always allow public page routes through without auth check
-  if (PUBLIC_ROUTES.some((route) => pathname.startsWith(route))) {
+  // 1. Public pages + SEO/social metadata routes (see PUBLIC_ROUTES).
+  //    Landing "/" is an exact match inside isPublicRoute so startsWith
+  //    never treats every path as public.
+  if (isPublicRoute(pathname)) {
     return NextResponse.next();
   }
 
@@ -144,6 +121,11 @@ export const config = {
      * matched and redirected to /login for signed-out visitors. That made
      * the PWA uninstallable and stopped the service worker from ever
      * registering on a first visit — exactly when it needs to.
+     *
+     * Note: .xml / .txt are intentionally NOT excluded here — /sitemap.xml
+     * and /robots.txt are matched and allowed via PUBLIC_ROUTES instead,
+     * same as /opengraph-image (no extension; query strings strip to that
+     * pathname before the public-route check).
      */
     "/((?!_next/static|_next/image|favicon.ico|sw\\.js|manifest\\.json|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|woff|woff2|ttf|otf)$).*)",
   ],
