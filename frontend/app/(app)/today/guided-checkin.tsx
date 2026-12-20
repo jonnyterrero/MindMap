@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { getWeekSleepSnapshot, saveCheckIn, type EntryPayload } from "./actions";
 import { RoutineChecklist } from "./routine-checklist";
@@ -23,6 +23,7 @@ import {
   OfflineQueuePersistError,
 } from "@/lib/offline-queue";
 import { calculateMindMapScore } from "@/lib/mindmap-score";
+import { hapticSelection, hapticSuccess } from "@/lib/native-feedback";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -105,7 +106,10 @@ function QuickPick<T extends string | number>({
             key={String(o.value)}
             type="button"
             aria-pressed={active}
-            onClick={() => onChange(o.value)}
+            onClick={() => {
+              hapticSelection();
+              onChange(o.value);
+            }}
             className={cn(
               "min-w-10 rounded-md border px-3 py-2 text-sm font-medium transition-colors",
               active ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted/60",
@@ -139,7 +143,10 @@ function YesNo({
             key={label}
             type="button"
             aria-pressed={active}
-            onClick={() => onChange(v)}
+            onClick={() => {
+              hapticSelection();
+              onChange(v);
+            }}
             className={cn(
               "flex-1 rounded-md border px-4 py-2.5 text-sm font-medium transition-colors",
               active ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted/60",
@@ -212,6 +219,11 @@ export function GuidedCheckin({
   const [queuedOffline, setQueuedOffline] = useState(false);
   const [result, setResult] = useState<{ score: number; completed: number } | null>(null);
   const [payoffSnapshot, setPayoffSnapshot] = useState<Day7Snapshot>(day7Snapshot);
+
+  // Native shell: success buzz when a check-in completes (online or queued).
+  useEffect(() => {
+    if (result) hapticSuccess();
+  }, [result]);
 
   const encouragement = useMemo(
     () => ENCOURAGEMENTS[Math.floor(Math.random() * ENCOURAGEMENTS.length)],
