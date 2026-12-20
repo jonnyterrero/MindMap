@@ -54,7 +54,7 @@ Much of Phase 0 and Phase 1 has shipped since. Verified in code on this date:
 - 1.7 analytics opt-out — `<Analytics />` and `<SpeedInsights />` still load unconditionally in `app/layout.tsx` with no consent gate
 - 2.3 offline queue beyond journal
 - 2.5 Playwright E2E — `e2e/` covers auth + legal pages only; core flows (check-in → journal → insights → medications) not covered, and the CI `e2e` job is skipped until the `NEXT_PUBLIC_SUPABASE_*` repo Variables are set
-- 2.8 ADR-001 harden-vs-migrate decision
+- ~~2.8 ADR-001 harden-vs-migrate decision~~ — **done 2026-12-20**: `docs/adr/004-stack-harden-vs-migrate.md` (harden; revisit triggers documented)
 - Dependency vulns: 6 transitive (lodash via recharts ×2, brace-expansion via @sentry/nextjs ×3, baseline-browser-mapping via next)
 
 ## Phase 0 — Security & trust gate (this week)
@@ -166,7 +166,7 @@ Insights, trends, scores, and predictions are based only on the information you 
 - [ ] 2.5 Playwright E2E: check-in → journal → insights → medications; enable the E2E CI job (secrets now set)
 - [ ] 2.6 Enable verified-mindmap graph cron (migration 022 already in) — only after key rotation; empty prod view is worse than off
 - [ ] 2.7 Security & Compliance Readiness doc: data inventory, vendor list (Supabase, Vercel, Anthropic, weather, email, push, analytics), AI boundary, BAA needs
-- [ ] 2.8 ADR-001: harden current Supabase/Vercel stack vs migrate — decide at end of month; no panic AWS migration
+- [x] 2.8 ADR-001: harden current Supabase/Vercel stack vs migrate — **decided 2026-12-20: harden** (`docs/adr/004-stack-harden-vs-migrate.md`; revisit triggers inside)
 
 ---
 
