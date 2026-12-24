@@ -9,6 +9,7 @@ import {
   OfflineQueuePersistError,
 } from "@/lib/offline-queue";
 import { Checkbox } from "@/components/ui/checkbox";
+import { hapticSelection } from "@/lib/native-feedback";
 import { Label } from "@/components/ui/label";
 import {
   Card,
@@ -44,6 +45,7 @@ export function MedChecklist({
 
   function handleToggle(scheduleId: string, currentlyTaken: boolean) {
     const nextTaken = !currentlyTaken;
+    hapticSelection();
     setError(null);
     setMeds((prev) =>
       prev.map((m) =>

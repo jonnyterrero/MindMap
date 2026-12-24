@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { Capacitor } from "@capacitor/core";
+import { Network } from "@capacitor/network";
+import { connectedFromNetworkStatus, connectivitySource } from "@/lib/connectivity";
 import { queueCount, resetQueuedAttempts } from "@/lib/offline-queue";
 import { flushOfflineQueue } from "@/lib/offline-flush";
 import { syncQueuedEntries } from "@/app/(app)/journal/sync-actions";
@@ -89,6 +92,46 @@ export function useOfflineSync() {
       clearInterval(t);
     };
   }, [refresh, syncNow]);
+
+  // Native shell: WKWebView's navigator.onLine is unreliable, so the Network
+  // plugin is the source of truth there (web keeps the browser events above).
+  useEffect(() => {
+    if (connectivitySource(Capacitor.isNativePlatform()) !== "capacitor-network") {
+      return;
+    }
+    let cancelled = false;
+    let handle: { remove: () => Promise<void> } | undefined;
+
+    const onNativeOnline = () => {
+      try {
+        resetQueuedAttempts();
+      } catch {
+        // Persistence errors must not block a flush attempt.
+      }
+      void syncNow();
+    };
+
+    Network.getStatus()
+      .then((s) => {
+        if (!cancelled) setIsOnline(connectedFromNetworkStatus(s));
+      })
+      .catch(() => undefined);
+    Network.addListener("networkStatusChange", (s) => {
+      const online = connectedFromNetworkStatus(s);
+      setIsOnline(online);
+      if (online) onNativeOnline();
+    })
+      .then((h) => {
+        if (cancelled) void h.remove();
+        else handle = h;
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+      if (handle) void handle.remove();
+    };
+  }, [syncNow]);
 
   return { isOnline, pendingCount, syncing, syncNow };
 }
